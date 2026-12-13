@@ -5,6 +5,10 @@
  *   site if the database has NO site yet. Safe on production: it never touches
  *   existing content. The demo user gets a random password nobody knows.
  *
+ * - Both modes also create a first admin when ADMIN_EMAIL and ADMIN_PASSWORD
+ *   are set and no user has that email yet (never changes an existing user).
+ *   On Vercel: set both variables, redeploy, log in, then delete ADMIN_PASSWORD.
+ *
  * - `npm run db:seed:reset` (local development): deletes and recreates the
  *   "demo" site, with the login demo@example.com / demo-password.
  *   Never run it against a database with real content on that site.
@@ -68,10 +72,47 @@ async function main() {
   const reset = process.argv.includes("--reset");
 
   if (!reset && (await db.site.count()) > 0) {
-    console.log("Database already has a site: seed skipped.");
-    return;
+    console.log("Database already has a site: demo content skipped.");
+  } else {
+    await seedDemoSite(reset);
   }
 
+  await ensureFirstAdmin();
+}
+
+/**
+ * Creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD if that user doesn't
+ * exist yet, and makes them admin of the site in SITE_SUBDOMAIN.
+ */
+async function ensureFirstAdmin() {
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) return;
+
+  if (await db.user.findUnique({ where: { email } })) {
+    console.log(`Admin ${email} already exists: left unchanged.`);
+    return;
+  }
+  if (password.length < 12) {
+    throw new Error("ADMIN_PASSWORD must be at least 12 characters long.");
+  }
+
+  const subdomain = process.env.SITE_SUBDOMAIN ?? "demo";
+  const site = await db.site.findUnique({ where: { subdomain } });
+  if (!site) throw new Error(`No site "${subdomain}" to make ${email} admin of.`);
+
+  await db.user.create({
+    data: {
+      email,
+      name: process.env.ADMIN_NAME ?? "Admin",
+      passwordHash: await hashPassword(password),
+      memberships: { create: { siteId: site.id, role: "admin" } },
+    },
+  });
+  console.log(`Created admin ${email} for site "${subdomain}".`);
+}
+
+async function seedDemoSite(reset: boolean) {
   // A known password only for local resets; otherwise a random, unusable one.
   const password = reset ? "demo-password" : randomBytes(32).toString("hex");
   const user = await db.user.upsert({

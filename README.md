@@ -17,7 +17,7 @@ npm run db:seed:reset     # add demo content (login: demo@example.com / demo-pas
 npm run dev
 ```
 
-Then open http://localhost:5173. The admin is at `/admin`. During development, any name logs you in.
+Then open http://localhost:5173. The admin is at `/admin`: log in with `demo@example.com` / `demo-password`.
 `npm run dev` serves both the frontend and the API (`/api/...`).
 
 | Command | What it does |
@@ -70,13 +70,17 @@ src/
 └── test/           # Test setup
 
 api/                # API endpoints: each file is a URL (Vercel Functions)
+├── auth/
+│   ├── login.ts             # POST /api/auth/login  { email, password }
+│   ├── logout.ts            # POST /api/auth/logout
+│   └── me.ts                # GET  /api/auth/me (current user + role, or null)
 ├── pages/[slug].ts          # GET /api/pages/:slug (public, published only)
 └── admin/pages/
     ├── index.ts             # GET /api/admin/pages
     └── [slug].ts            # GET /api/admin/pages/:slug (draft)
 server/             # Backend code used by the endpoints
 ├── pages.ts                 # Page queries
-├── lib/                     # db client, auth guard, site lookup, passwords, HTTP helpers
+├── lib/                     # db client, sessions, auth guards, passwords, cookies, HTTP helpers
 ├── dev/                     # Vite plugin that serves api/ during `npm run dev`
 └── generated/               # Prisma client (generated, not committed)
 prisma/
@@ -117,15 +121,31 @@ A page is stored as JSON: a list of **blocks**.
 
 ## Database
 
-Tables: `users`, `sites`, `site_members` (role per site), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
+Tables: `users`, `sessions`, `sites`, `site_members` (role per site), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
 
 - **Flexible content is JSON:** page blocks, content-type field definitions and entry data are `JSONB` columns. Users can invent content shapes without schema changes.
 - **Draft vs published:** editors change `pages.blocks`. Publishing copies it into a `page_revisions` row, and `pages.published_revision_id` points to it. The public API only reads published revisions.
 - **Files are not in the database:** `media` stores metadata. The files themselves will go to object storage.
 
+## Authentication
+
+- **Login** (`POST /api/auth/login`) checks the password and creates a row in `sessions`. The browser gets a random token in a cookie.
+- **The cookie** is `HttpOnly` (page JavaScript can't read it), `SameSite=Lax` and `Secure` over HTTPS, where it's also named with the `__Host-` prefix. It lasts 30 days.
+- **Only a SHA-256 hash of the token** is stored, so a database leak doesn't give working sessions. Passwords are hashed with scrypt.
+- **Logout** deletes the session row, so the cookie stops working right away.
+- **Requests that change data** also check the `Origin` header (CSRF protection).
+- **Roles are per site.** Endpoints call `requireSiteRole(request, site.id, roles)`: 401 if not logged in, 403 if the role isn't allowed. Use `ALL_ROLES` for reading and `EDITOR_ROLES` (admin, editor) for writing.
+
+### Creating the first admin on Vercel
+
+1. In the Vercel project's environment variables, add `ADMIN_EMAIL` and `ADMIN_PASSWORD` (12+ characters), and optionally `ADMIN_NAME`.
+2. Redeploy. The build creates that account as admin of the site, unless a user with that email already exists. It never changes an existing account.
+3. Log in at `/admin`, then delete `ADMIN_PASSWORD` from Vercel.
+
 ## What's temporary
 
-- **Login is fake:** `src/features/auth/AuthProvider.tsx` accepts any name. The admin API only answers when `ALLOW_UNAUTHENTICATED_ADMIN=true` (local `.env` only), so on Vercel the admin shows "Could not load pages" until real login is built.
+- **No login rate limiting yet:** add it before the admin is widely used, to slow down password guessing.
+- **No account management screens:** users and roles are created with the seed or directly in the database (`npm run db:studio`).
 - **One site:** the API serves the site named by `SITE_SUBDOMAIN` (default `demo`). Later it should pick the site from the domain name.
 - **Read-only API:** pages can be listed and viewed, not yet created, edited or published.
 - **Placeholder screens:** content types, entries, media and settings are not built yet.
@@ -148,5 +168,3 @@ Every Vercel build runs `npm run vercel-build`, which:
 3. builds the site (`npm run build`).
 
 If the build fails at step 1, check that `DATABASE_URL` exists in the Vercel project's environment variables.
-
-Don't set `ALLOW_UNAUTHENTICATED_ADMIN` on Vercel.

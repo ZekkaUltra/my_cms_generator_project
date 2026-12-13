@@ -38,3 +38,54 @@ export function lastPathSegment(request: Request): string {
   const segments = new URL(request.url).pathname.split("/").filter(Boolean);
   return decodeURIComponent(segments.at(-1) ?? "");
 }
+
+/** True when the browser reached us over HTTPS (Vercel sets x-forwarded-proto). */
+export function isSecureRequest(request: Request): boolean {
+  const proto = request.headers.get("x-forwarded-proto");
+  if (proto) return proto.split(",")[0].trim() === "https";
+  return new URL(request.url).protocol === "https:";
+}
+
+function requestHost(request: Request): string {
+  return (
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    new URL(request.url).host
+  );
+}
+
+/**
+ * CSRF protection for requests that change data: browsers send an Origin
+ * header with POST/PUT/PATCH/DELETE, and it must be our own site.
+ * (SameSite=Lax cookies already block most cross-site requests; this is a
+ * second layer.)
+ */
+export function assertSameOrigin(request: Request): void {
+  const origin = request.headers.get("origin");
+  if (!origin) return; // non-browser clients (curl, scripts) don't send it
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    throw new HttpError(403, "Invalid origin");
+  }
+  if (originHost !== requestHost(request)) {
+    throw new HttpError(403, "Cross-site request refused");
+  }
+}
+
+/** Parses the JSON body and checks it with a Zod schema (400 if invalid). */
+export async function readJson<T>(
+  request: Request,
+  schema: { safeParse(data: unknown): { success: true; data: T } | { success: false } },
+): Promise<T> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    throw new HttpError(400, "Request body must be JSON");
+  }
+  const result = schema.safeParse(body);
+  if (!result.success) throw new HttpError(400, "Invalid request body");
+  return result.data;
+}

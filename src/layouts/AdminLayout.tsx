@@ -29,8 +29,10 @@ export default function AdminLayout() {
           ))}
         </nav>
         <div className="admin-user">
-          <span>{user?.name}</span>
-          <Button variant="secondary" onClick={logout}>
+          <span>
+            {user?.name} <span className="muted">({user?.role})</span>
+          </span>
+          <Button variant="secondary" onClick={() => void logout()}>
             Log out
           </Button>
           <Link to="/">View site →</Link>

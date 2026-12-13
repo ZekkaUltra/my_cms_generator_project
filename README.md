@@ -90,3 +90,10 @@ A page is stored as JSON: a list of **blocks**.
 - **Data is mocked:** `src/features/pages/api.ts` returns data from `mockData.ts`. When you have a backend, replace those functions with `apiClient` calls and set `VITE_API_URL` in `.env.local`.
 - **Login is fake:** `src/features/auth/AuthProvider.tsx` accepts any name. Replace it with a real backend login.
 - **Placeholder screens:** content types, entries, media and settings are not built yet.
+
+## Deployment (Vercel)
+
+`vercel.json` holds the deployment settings, so they don't depend on the Vercel dashboard:
+
+- **Build:** `npm run build`, output in `dist/`, Node 22 (set in `package.json` → `engines`).
+- **Rewrites:** every URL serves `index.html`, so links like `/admin` or `/about` work when opened directly or refreshed. React Router then shows the right screen.

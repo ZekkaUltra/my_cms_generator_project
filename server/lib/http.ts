@@ -39,10 +39,18 @@ export function handler(fn: Handler): Handler {
   };
 }
 
+/**
+ * A segment of the URL path, counted from the end: 0 = last.
+ * e.g. for /api/admin/pages/home/publish, pathSegment(request, 1) is "home".
+ */
+export function pathSegment(request: Request, fromEnd = 0): string {
+  const segments = new URL(request.url).pathname.split("/").filter(Boolean);
+  return decodeURIComponent(segments.at(-1 - fromEnd) ?? "");
+}
+
 /** Last segment of the URL path, e.g. "home" for /api/pages/home. */
 export function lastPathSegment(request: Request): string {
-  const segments = new URL(request.url).pathname.split("/").filter(Boolean);
-  return decodeURIComponent(segments.at(-1) ?? "");
+  return pathSegment(request, 0);
 }
 
 /** True when the browser reached us over HTTPS (Vercel sets x-forwarded-proto). */
@@ -81,9 +89,15 @@ export function assertSameOrigin(request: Request): void {
 }
 
 /** Parses the JSON body and checks it with a Zod schema (400 if invalid). */
+type Issue = { path: PropertyKey[]; message: string };
+
 export async function readJson<T>(
   request: Request,
-  schema: { safeParse(data: unknown): { success: true; data: T } | { success: false } },
+  schema: {
+    safeParse(
+      data: unknown,
+    ): { success: true; data: T } | { success: false; error: { issues: Issue[] } };
+  },
 ): Promise<T> {
   let body: unknown;
   try {
@@ -92,6 +106,10 @@ export async function readJson<T>(
     throw new HttpError(400, "Request body must be JSON");
   }
   const result = schema.safeParse(body);
-  if (!result.success) throw new HttpError(400, "Invalid request body");
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    const where = issue?.path.length ? `${issue.path.map(String).join(".")}: ` : "";
+    throw new HttpError(400, issue ? `${where}${issue.message}` : "Invalid request body");
+  }
   return result.data;
 }

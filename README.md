@@ -76,10 +76,12 @@ api/                # API endpoints: each file is a URL (Vercel Functions)
 │   └── me.ts                # GET  /api/auth/me (current user + role, or null)
 ├── pages/[slug].ts          # GET /api/pages/:slug (public, published only)
 └── admin/pages/
-    ├── index.ts             # GET /api/admin/pages
-    └── [slug].ts            # GET /api/admin/pages/:slug (draft)
+    ├── index.ts             # GET (list) and POST (create) /api/admin/pages
+    └── [slug]/
+        ├── index.ts         # GET (draft) and PUT (save draft) /api/admin/pages/:slug
+        └── publish.ts       # POST /api/admin/pages/:slug/publish
 server/             # Backend code used by the endpoints
-├── pages.ts                 # Page queries
+├── pages.ts                 # Page queries: list, create, save draft, publish
 ├── lib/                     # db client, sessions, auth guards, rate limiting, passwords, cookies, HTTP helpers
 ├── dev/                     # Vite plugin that serves api/ during `npm run dev`
 └── generated/               # Prisma client (generated, not committed)
@@ -94,7 +96,7 @@ prisma/
 - A feature can import from `shared/` and `renderer/`. `shared/` never imports from a feature.
 - Components get data through hooks (`features/*/hooks`). Hooks call `features/*/api.ts`, which calls `shared/lib/apiClient.ts`.
 - Use the `@/` alias for imports from `src/`, e.g. `import { Button } from "@/shared/ui/Button"`.
-- Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there.
+- Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there. This also applies to `src/` files the server imports, such as `src/renderer/blockSchemas.ts`. `server/esmImports.test.ts` checks it.
 - Every database query takes a `siteId`, so one site can never read another site's data.
 
 ## How pages work
@@ -117,7 +119,29 @@ A page is stored as JSON: a list of **blocks**.
 
 1. Add its props to `BlockPropsMap` in `src/renderer/types.ts`.
 2. Create the component in `src/renderer/blocks/`.
-3. Register it in `src/renderer/blockRegistry.ts`. TypeScript shows an error until you do.
+3. Register it in `src/renderer/blockRegistry.ts`, with a label and default content.
+4. Add its validation rules to `src/renderer/blockSchemas.ts`.
+5. Add its edit form to `src/features/pages/editor/blockEditors.tsx`.
+
+TypeScript shows an error until steps 3 to 5 are done.
+
+## Editing and publishing
+
+In the admin, **Pages** lists every page and has a **New page** form (title and URL). The editor for one page has:
+
+- a form per block: edit its fields, move it up or down, or delete it, plus buttons to add blocks;
+- a live preview of the unsaved content;
+- **Save draft:** stores the draft. Visitors don't see it;
+- **Publish:** saves first if needed, then copies the draft into a new `page_revisions` row and makes it the version visitors see. The status shows "changes not live yet" while the draft differs from the published version.
+
+Safeguards:
+
+- **One set of validation rules** (`src/renderer/blockSchemas.ts`), applied in the browser for quick feedback and again by the API, which is what actually protects the data.
+- **Image URLs** must start with `https://` or `/`, with no quotes, spaces or parentheses, because they end up in CSS. The Hero component re-checks them before rendering.
+- **Two people editing the same page:** a save sends the `updatedAt` of the version it started from. If someone saved in between, the API answers `409` and the editor offers to load the latest version, instead of overwriting their work.
+- **Leaving with unsaved changes** (a link or closing the tab) asks for confirmation.
+- **Roles:** admins and editors can create, save and publish. Viewers see the editor read-only, and the API refuses their changes with `403`.
+- Page URLs that would clash with the app (`admin`, `api`, `login`…) are refused.
 
 ## Database
 
@@ -152,7 +176,8 @@ Tables: `users`, `sessions`, `login_attempts`, `sites`, `site_members` (role per
 
 - **No account management screens:** users and roles are created with the seed or directly in the database (`npm run db:studio`).
 - **One site:** the API serves the site named by `SITE_SUBDOMAIN` (default `demo`). Later it should pick the site from the domain name.
-- **Read-only API:** pages can be listed and viewed, not yet created, edited or published.
+- **No unpublish or delete yet:** a published page stays published, and pages can't be deleted from the admin.
+- **No revision history screen:** older revisions are kept in `page_revisions` but can't be viewed or restored yet.
 - **Placeholder screens:** content types, entries, media and settings are not built yet.
 
 ## Deployment (Vercel)

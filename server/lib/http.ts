@@ -1,11 +1,14 @@
 /** Throw this from a handler to send an error response with a given status. */
 export class HttpError extends Error {
   readonly status: number;
+  /** Extra response headers, e.g. Retry-After. */
+  readonly headers: Record<string, string>;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, headers: Record<string, string> = {}) {
     super(message);
     this.name = "HttpError";
     this.status = status;
+    this.headers = headers;
   }
 }
 
@@ -25,7 +28,10 @@ export function handler(fn: Handler): Handler {
       return await fn(request);
     } catch (error) {
       if (error instanceof HttpError) {
-        return json({ error: error.message }, { status: error.status });
+        return json(
+          { error: error.message },
+          { status: error.status, headers: error.headers },
+        );
       }
       console.error(error);
       return json({ error: "Internal server error" }, { status: 500 });

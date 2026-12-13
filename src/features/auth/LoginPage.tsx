@@ -25,11 +25,13 @@ export function LoginPage() {
       await login(email, password);
       navigate(from, { replace: true });
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 401
-          ? "Wrong email or password."
-          : "Could not log in. Please try again.",
-      );
+      if (err instanceof ApiError && err.status === 401) {
+        setError("Wrong email or password.");
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(err.message); // "Too many failed login attempts. Try again in N minutes."
+      } else {
+        setError("Could not log in. Please try again.");
+      }
     } finally {
       setSubmitting(false);
     }

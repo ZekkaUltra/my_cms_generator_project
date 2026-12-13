@@ -1,18 +1,24 @@
 # CMS Generator
 
-A content management system built with React. It has two parts:
+A content management system built with React and PostgreSQL. It has two parts:
 
 1. **Admin** (`/admin`): the back office where users manage pages, content types and media.
 2. **Public site** (`/`, `/:slug`): the website generated from the content.
 
 ## Getting started
 
+You need Node 22 and a PostgreSQL database: a local install, Docker, or a free [Neon](https://neon.tech) database.
+
 ```bash
 npm install
+cp .env.example .env      # then put your DATABASE_URL in .env
+npm run db:migrate        # create the tables
+npm run db:seed           # add demo content
 npm run dev
 ```
 
 Then open http://localhost:5173. The admin is at `/admin`. During development, any name logs you in.
+`npm run dev` serves both the frontend and the API (`/api/...`).
 
 | Command | What it does |
 |---|---|
@@ -22,6 +28,10 @@ Then open http://localhost:5173. The admin is at `/admin`. During development, a
 | `npm test` | Run the tests once |
 | `npm run test:watch` | Run the tests on every change |
 | `npm run typecheck` | Check TypeScript types only |
+| `npm run db:migrate` | After editing `prisma/schema.prisma`: create and apply a migration |
+| `npm run db:deploy` | Apply existing migrations (production) |
+| `npm run db:seed` | Reset the "demo" site with demo content |
+| `npm run db:studio` | Browse the database in your browser |
 
 ## Stack
 
@@ -30,6 +40,8 @@ Then open http://localhost:5173. The admin is at `/admin`. During development, a
 - **React Router**: routing, with lazy-loaded admin screens
 - **TanStack Query**: fetching and caching server data
 - **Vitest + Testing Library**: tests
+- **PostgreSQL + Prisma**: database and typed queries
+- **Vercel Functions**: the API, one file per endpoint in `api/`
 
 ## Folder structure
 
@@ -55,6 +67,21 @@ src/
 │   └── ui/             # Button, NotFound, PlaceholderPage...
 ├── styles/         # Global CSS
 └── test/           # Test setup
+
+api/                # API endpoints: each file is a URL (Vercel Functions)
+├── pages/[slug].ts          # GET /api/pages/:slug (public, published only)
+└── admin/pages/
+    ├── index.ts             # GET /api/admin/pages
+    └── [slug].ts            # GET /api/admin/pages/:slug (draft)
+server/             # Backend code used by the endpoints
+├── pages.ts                 # Page queries
+├── lib/                     # db client, auth guard, site lookup, passwords, HTTP helpers
+├── dev/                     # Vite plugin that serves api/ during `npm run dev`
+└── generated/               # Prisma client (generated, not committed)
+prisma/
+├── schema.prisma            # Database schema
+├── migrations/              # SQL migrations (committed)
+└── seed.ts                  # Demo data
 ```
 
 ### Rules
@@ -62,6 +89,8 @@ src/
 - A feature can import from `shared/` and `renderer/`. `shared/` never imports from a feature.
 - Components get data through hooks (`features/*/hooks`). Hooks call `features/*/api.ts`, which calls `shared/lib/apiClient.ts`.
 - Use the `@/` alias for imports from `src/`, e.g. `import { Button } from "@/shared/ui/Button"`.
+- Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there.
+- Every database query takes a `siteId`, so one site can never read another site's data.
 
 ## How pages work
 
@@ -85,10 +114,19 @@ A page is stored as JSON: a list of **blocks**.
 2. Create the component in `src/renderer/blocks/`.
 3. Register it in `src/renderer/blockRegistry.ts`. TypeScript shows an error until you do.
 
+## Database
+
+Tables: `users`, `sites`, `site_members` (role per site), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
+
+- **Flexible content is JSON:** page blocks, content-type field definitions and entry data are `JSONB` columns. Users can invent content shapes without schema changes.
+- **Draft vs published:** editors change `pages.blocks`. Publishing copies it into a `page_revisions` row, and `pages.published_revision_id` points to it. The public API only reads published revisions.
+- **Files are not in the database:** `media` stores metadata. The files themselves will go to object storage.
+
 ## What's temporary
 
-- **Data is mocked:** `src/features/pages/api.ts` returns data from `mockData.ts`. When you have a backend, replace those functions with `apiClient` calls and set `VITE_API_URL` in `.env.local`.
-- **Login is fake:** `src/features/auth/AuthProvider.tsx` accepts any name. Replace it with a real backend login.
+- **Login is fake:** `src/features/auth/AuthProvider.tsx` accepts any name. The admin API only answers when `ALLOW_UNAUTHENTICATED_ADMIN=true` (local `.env` only), so on Vercel the admin shows "Could not load pages" until real login is built.
+- **One site:** the API serves the site named by `SITE_SUBDOMAIN` (default `demo`). Later it should pick the site from the domain name.
+- **Read-only API:** pages can be listed and viewed, not yet created, edited or published.
 - **Placeholder screens:** content types, entries, media and settings are not built yet.
 
 ## Deployment (Vercel)
@@ -96,4 +134,17 @@ A page is stored as JSON: a list of **blocks**.
 `vercel.json` holds the deployment settings, so they don't depend on the Vercel dashboard:
 
 - **Build:** `npm run build`, output in `dist/`, Node 22 (set in `package.json` → `engines`).
-- **Rewrites:** every URL serves `index.html`, so links like `/admin` or `/about` work when opened directly or refreshed. React Router then shows the right screen.
+- **Rewrites:** every URL except `/api/...` serves `index.html`, so links like `/admin` or `/about` work when opened directly or refreshed. React Router then shows the right screen.
+- **API:** files in `api/` become Vercel Functions automatically.
+
+### Setting up the database on Vercel (once)
+
+1. In the Vercel project: **Storage → Create Database → Neon (Postgres)**, and connect it to the project. This adds `DATABASE_URL` to the project's environment variables.
+2. Create the tables from your computer, using that `DATABASE_URL`:
+   ```bash
+   DATABASE_URL="<the Neon URL>" npm run db:deploy
+   DATABASE_URL="<the Neon URL>" npm run db:seed    # optional demo content
+   ```
+3. Redeploy. Run `npm run db:deploy` again whenever you add a migration.
+
+Don't set `ALLOW_UNAUTHENTICATED_ADMIN` on Vercel.

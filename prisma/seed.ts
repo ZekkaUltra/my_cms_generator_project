@@ -1,10 +1,16 @@
 /**
- * Fills the database with demo data: run `npm run db:seed`.
+ * Demo data. Two modes:
  *
- * WARNING: it deletes and recreates the "demo" site and everything in it.
- * Never run it against a database with real content on that site.
+ * - `npm run db:seed` (also run by every Vercel build): only adds the demo
+ *   site if the database has NO site yet. Safe on production: it never touches
+ *   existing content. The demo user gets a random password nobody knows.
+ *
+ * - `npm run db:seed:reset` (local development): deletes and recreates the
+ *   "demo" site, with the login demo@example.com / demo-password.
+ *   Never run it against a database with real content on that site.
  */
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import type { Block } from "../src/renderer/types.js";
 import type { Prisma } from "../server/generated/prisma/client.js";
 import { getDb } from "../server/lib/db.js";
@@ -59,13 +65,22 @@ const demoPages: {
 ];
 
 async function main() {
+  const reset = process.argv.includes("--reset");
+
+  if (!reset && (await db.site.count()) > 0) {
+    console.log("Database already has a site: seed skipped.");
+    return;
+  }
+
+  // A known password only for local resets; otherwise a random, unusable one.
+  const password = reset ? "demo-password" : randomBytes(32).toString("hex");
   const user = await db.user.upsert({
     where: { email: "demo@example.com" },
     update: {},
     create: {
       email: "demo@example.com",
       name: "Demo Admin",
-      passwordHash: await hashPassword("demo-password"),
+      passwordHash: await hashPassword(password),
     },
   });
 
@@ -136,7 +151,7 @@ async function main() {
   console.log(
     `Seeded site "${site.subdomain}" with ${demoPages.length} pages, 1 content type and 1 entry.`,
   );
-  console.log("Demo login: demo@example.com / demo-password");
+  if (reset) console.log("Demo login: demo@example.com / demo-password");
 }
 
 main()

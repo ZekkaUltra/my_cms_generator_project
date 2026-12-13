@@ -13,7 +13,7 @@ You need Node 22 and a PostgreSQL database: a local install, Docker, or a free [
 npm install
 cp .env.example .env      # then put your DATABASE_URL in .env
 npm run db:migrate        # create the tables
-npm run db:seed           # add demo content
+npm run db:seed:reset     # add demo content (login: demo@example.com / demo-password)
 npm run dev
 ```
 
@@ -30,7 +30,8 @@ Then open http://localhost:5173. The admin is at `/admin`. During development, a
 | `npm run typecheck` | Check TypeScript types only |
 | `npm run db:migrate` | After editing `prisma/schema.prisma`: create and apply a migration |
 | `npm run db:deploy` | Apply existing migrations (production) |
-| `npm run db:seed` | Reset the "demo" site with demo content |
+| `npm run db:seed` | Add the demo site if the database has no site yet |
+| `npm run db:seed:reset` | Delete and recreate the "demo" site (local only) |
 | `npm run db:studio` | Browse the database in your browser |
 
 ## Stack
@@ -137,14 +138,15 @@ Tables: `users`, `sites`, `site_members` (role per site), `pages`, `page_revisio
 - **Rewrites:** every URL except `/api/...` serves `index.html`, so links like `/admin` or `/about` work when opened directly or refreshed. React Router then shows the right screen.
 - **API:** files in `api/` become Vercel Functions automatically.
 
-### Setting up the database on Vercel (once)
+### Database on Vercel
 
-1. In the Vercel project: **Storage → Create Database → Neon (Postgres)**, and connect it to the project. This adds `DATABASE_URL` to the project's environment variables.
-2. Create the tables from your computer, using that `DATABASE_URL`:
-   ```bash
-   DATABASE_URL="<the Neon URL>" npm run db:deploy
-   DATABASE_URL="<the Neon URL>" npm run db:seed    # optional demo content
-   ```
-3. Redeploy. Run `npm run db:deploy` again whenever you add a migration.
+The project uses a Neon database connected through **Vercel → Storage**, which sets `DATABASE_URL` (and `DATABASE_URL_UNPOOLED`).
+
+Every Vercel build runs `npm run vercel-build`, which:
+1. applies new migrations (`prisma migrate deploy`), so adding a migration needs no manual step;
+2. adds the demo site **only if the database has no site yet** (`prisma db seed`). It never changes existing content;
+3. builds the site (`npm run build`).
+
+If the build fails at step 1, check that `DATABASE_URL` exists in the Vercel project's environment variables.
 
 Don't set `ALLOW_UNAUTHENTICATED_ADMIN` on Vercel.

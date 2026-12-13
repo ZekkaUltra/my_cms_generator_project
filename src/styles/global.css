@@ -1,0 +1,192 @@
+/* Global styles. Kept minimal on purpose: swap for Tailwind or CSS Modules later. */
+
+:root {
+  --color-bg: #ffffff;
+  --color-text: #1f2328;
+  --color-muted: #656d76;
+  --color-border: #d0d7de;
+  --color-primary: #2f6feb;
+  --color-sidebar: #f6f8fa;
+  --radius: 6px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--color-primary);
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.btn {
+  border-radius: var(--radius);
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.btn-primary {
+  background: var(--color-primary);
+  color: #fff;
+}
+.btn-secondary {
+  background: #fff;
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+/* ── Public site ─────────────────────────────────────────── */
+.public-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.public-header nav {
+  display: flex;
+  gap: 1rem;
+}
+.public-header nav a.active {
+  font-weight: 600;
+}
+.logo {
+  font-weight: 700;
+  text-decoration: none;
+  color: inherit;
+}
+.public-layout main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+/* ── Blocks ──────────────────────────────────────────────── */
+.block-hero {
+  padding: 4rem 2rem;
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, #e7f0ff, #f5ecff);
+  background-size: cover;
+  text-align: center;
+  margin-bottom: 2rem;
+}
+.block-hero h1 {
+  margin: 0 0 0.5rem;
+  font-size: 2.5rem;
+}
+.block-text {
+  margin-bottom: 2rem;
+}
+
+/* ── Admin ───────────────────────────────────────────────── */
+.admin-layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  min-height: 100vh;
+}
+.admin-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  padding: 1.5rem 1rem;
+  background: var(--color-sidebar);
+  border-right: 1px solid var(--color-border);
+}
+.admin-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.admin-sidebar nav a {
+  padding: 0.4rem 0.6rem;
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--color-text);
+}
+.admin-sidebar nav a.active {
+  background: #fff;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--color-border);
+}
+.admin-user {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.admin-main {
+  padding: 2rem;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  text-align: left;
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85em;
+}
+.badge-published {
+  background: #dafbe1;
+  color: #1a7f37;
+}
+.badge-draft {
+  background: #fff8c5;
+  color: #9a6700;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 2rem;
+}
+.preview-frame {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+}
+
+/* ── Login / 404 ─────────────────────────────────────────── */
+.login,
+.not-found {
+  max-width: 360px;
+  margin: 4rem auto;
+  padding: 0 1rem;
+}
+.login form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.login label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.login input {
+  padding: 0.5rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+}

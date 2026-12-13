@@ -62,6 +62,21 @@ model Session {
   @@map("sessions")
 }
 
+/// A failed login, used to slow down password guessing (see server/lib/rateLimit.ts).
+/// Not linked to users: the email may not exist. Rows are deleted after 24 hours.
+model LoginAttempt {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// Lowercased email that was tried.
+  email     String
+  ip        String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@index([createdAt])
+  @@map("login_attempts")
+}
+
 /// One website managed by the CMS. Every piece of content belongs to a site.
 model Site {
   id           String   @id @default(uuid(7)) @db.Uuid

@@ -60,6 +60,11 @@ function toRequest(req: IncomingMessage, url: URL): Request {
     if (typeof value === "string") headers.set(key, value);
     else if (Array.isArray(value)) value.forEach((v) => headers.append(key, v));
   }
+  // Like Vercel's proxy: the client IP comes from the connection, never from
+  // headers the client sent (they could be forged).
+  headers.delete("x-real-ip");
+  headers.set("x-forwarded-for", req.socket.remoteAddress ?? "unknown");
+
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   return new Request(url, {
     method: req.method,

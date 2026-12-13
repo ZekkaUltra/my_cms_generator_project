@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router";
 import { blockLabels } from "@/renderer/blockRegistry";
 import { PageRenderer } from "@/renderer/PageRenderer";
-import { usePage } from "../hooks/usePages";
+import { useDraftPage } from "../hooks/usePages";
 
 /**
  * Admin screen for one page. For now it lists the page's blocks and shows a
@@ -9,7 +9,7 @@ import { usePage } from "../hooks/usePages";
  */
 export default function PageEditorPage() {
   const { slug = "" } = useParams();
-  const { data: page, isPending, isError } = usePage(slug);
+  const { data: page, isPending, isError } = useDraftPage(slug);
 
   if (isPending) return <p className="muted">Loading…</p>;
   if (isError) return <p>Could not load this page.</p>;

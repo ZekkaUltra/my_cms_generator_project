@@ -1,26 +1,36 @@
-import { mockPages } from "./mockData";
+import { ApiError, apiClient } from "@/shared/lib/apiClient";
 import type { Page } from "./types";
 
 /**
  * Data access for pages. Components never call this directly; they use the
- * hooks in `hooks/usePages.ts`.
- *
- * For now this returns mock data. When the backend is ready, replace each
- * body with a call to the shared client, e.g.:
- *
- *   import { apiClient } from "@/shared/lib/apiClient";
- *   export const fetchPages = () => apiClient<Page[]>("/pages");
+ * hooks in `hooks/usePages.ts`. Endpoints live in the `api/` folder.
  */
 
-const fakeDelay = () => new Promise((resolve) => setTimeout(resolve, 200));
-
-export async function fetchPages(): Promise<Page[]> {
-  await fakeDelay();
-  return mockPages;
+/** Returns `null` instead of throwing when the API answers 404. */
+async function nullIfNotFound<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
 }
 
-/** Returns `null` when no page has this slug. */
-export async function fetchPageBySlug(slug: string): Promise<Page | null> {
-  await fakeDelay();
-  return mockPages.find((page) => page.slug === slug) ?? null;
+/** Public: published version of a page, or `null` if there is none. */
+export function fetchPublishedPage(slug: string): Promise<Page | null> {
+  return nullIfNotFound(
+    apiClient<Page>(`/pages/${encodeURIComponent(slug)}`),
+  );
+}
+
+/** Admin: all pages, drafts included. */
+export function fetchPages(): Promise<Page[]> {
+  return apiClient<Page[]>("/admin/pages");
+}
+
+/** Admin: one page with its draft content, or `null` if it doesn't exist. */
+export function fetchDraftPage(slug: string): Promise<Page | null> {
+  return nullIfNotFound(
+    apiClient<Page>(`/admin/pages/${encodeURIComponent(slug)}`),
+  );
 }

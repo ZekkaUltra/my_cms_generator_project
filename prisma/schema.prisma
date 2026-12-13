@@ -1,0 +1,187 @@
+// Database schema for the CMS. After changing it, run `npm run db:migrate`.
+// Docs: https://pris.ly/d/prisma-schema
+//
+// Naming: models are PascalCase in TypeScript and mapped to snake_case
+// tables/columns in PostgreSQL with @map / @@map.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
+  // Explicit ".js" import paths so the generated code runs as native ES modules
+  // (required by Vercel's Node.js functions).
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  admin
+  editor
+  viewer
+}
+
+enum ContentStatus {
+  draft
+  published
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  memberships    SiteMember[]
+  pages          Page[]
+  pageRevisions  PageRevision[]
+  entries        Entry[]
+  uploadedMedia  Media[]
+
+  @@map("users")
+}
+
+/// One website managed by the CMS. Every piece of content belongs to a site.
+model Site {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  name         String
+  subdomain    String   @unique
+  customDomain String?  @unique @map("custom_domain")
+  settings     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  members      SiteMember[]
+  pages        Page[]
+  contentTypes ContentType[]
+  entries      Entry[]
+  media        Media[]
+
+  @@map("sites")
+}
+
+/// Who can do what on which site. Roles are per site, not global.
+model SiteMember {
+  siteId String @map("site_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  role   Role
+
+  site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([siteId, userId])
+  @@index([userId])
+  @@map("site_members")
+}
+
+model Page {
+  id     String        @id @default(uuid(7)) @db.Uuid
+  siteId String        @map("site_id") @db.Uuid
+  slug   String
+  title  String
+  status ContentStatus @default(draft)
+
+  /// The draft being edited: a Block[] array, same shape as the frontend's type.
+  blocks Json @default("[]")
+
+  /// The revision visitors see. Null until the page is published once.
+  publishedRevisionId String? @unique @map("published_revision_id") @db.Uuid
+
+  createdById String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+
+  site              Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  createdBy         User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  revisions         PageRevision[] @relation("PageRevisions")
+  publishedRevision PageRevision?  @relation("PublishedRevision", fields: [publishedRevisionId], references: [id], onDelete: SetNull)
+
+  @@unique([siteId, slug])
+  @@index([siteId, status])
+  @@map("pages")
+}
+
+/// A frozen copy of a page. Publishing creates one; together they form the history.
+model PageRevision {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  pageId      String   @map("page_id") @db.Uuid
+  title       String
+  blocks      Json
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  page        Page  @relation("PageRevisions", fields: [pageId], references: [id], onDelete: Cascade)
+  createdBy   User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  publishedOn Page? @relation("PublishedRevision")
+
+  @@index([pageId, createdAt])
+  @@map("page_revisions")
+}
+
+/// A user-defined content shape, e.g. "Article" = title + body + image.
+model ContentType {
+  id     String @id @default(uuid(7)) @db.Uuid
+  siteId String @map("site_id") @db.Uuid
+  /// Machine name used in the API, e.g. "article".
+  key    String
+  /// Display name, e.g. "Article".
+  name   String
+  /// Field definitions: [{ key, label, type, required }].
+  fields Json   @default("[]")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  site    Site    @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  entries Entry[]
+
+  @@unique([siteId, key])
+  @@map("content_types")
+}
+
+/// One piece of content of a given content type. `data` follows the type's fields.
+model Entry {
+  id            String        @id @default(uuid(7)) @db.Uuid
+  siteId        String        @map("site_id") @db.Uuid
+  contentTypeId String        @map("content_type_id") @db.Uuid
+  data          Json          @default("{}")
+  status        ContentStatus @default(draft)
+
+  createdById String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  publishedAt DateTime? @map("published_at") @db.Timestamptz
+
+  site        Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  contentType ContentType @relation(fields: [contentTypeId], references: [id], onDelete: Restrict)
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([siteId, contentTypeId, status])
+  @@map("entries")
+}
+
+/// Metadata of an uploaded file. The file itself lives in object storage.
+model Media {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  siteId     String   @map("site_id") @db.Uuid
+  filename   String
+  /// Key of the file in object storage (Vercel Blob, S3, R2...).
+  storageKey String   @unique @map("storage_key")
+  mimeType   String   @map("mime_type")
+  sizeBytes  Int      @map("size_bytes")
+  width      Int?
+  height     Int?
+  altText    String?  @map("alt_text")
+
+  uploadedById String?  @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  site       Site  @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  uploadedBy User? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([siteId, createdAt])
+  @@map("media")
+}

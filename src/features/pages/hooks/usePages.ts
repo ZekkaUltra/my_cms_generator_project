@@ -1,19 +1,34 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchPageBySlug, fetchPages } from "../api";
+import { fetchDraftPage, fetchPages, fetchPublishedPage } from "../api";
 
-/** Query keys in one place so caching and invalidation stay consistent. */
+/**
+ * Query keys in one place so caching and invalidation stay consistent.
+ * Public and admin versions of a page are cached separately: the admin sees
+ * the draft, visitors see the published revision.
+ */
 export const pageKeys = {
-  all: ["pages"] as const,
-  bySlug: (slug: string) => ["pages", slug] as const,
+  adminList: ["admin", "pages"] as const,
+  adminPage: (slug: string) => ["admin", "pages", slug] as const,
+  publicPage: (slug: string) => ["public", "pages", slug] as const,
 };
 
-export function usePages() {
-  return useQuery({ queryKey: pageKeys.all, queryFn: fetchPages });
+/** Public site: the published page. */
+export function usePublishedPage(slug: string) {
+  return useQuery({
+    queryKey: pageKeys.publicPage(slug),
+    queryFn: () => fetchPublishedPage(slug),
+  });
 }
 
-export function usePage(slug: string) {
+/** Admin: every page, drafts included. */
+export function usePages() {
+  return useQuery({ queryKey: pageKeys.adminList, queryFn: fetchPages });
+}
+
+/** Admin: one page's draft. */
+export function useDraftPage(slug: string) {
   return useQuery({
-    queryKey: pageKeys.bySlug(slug),
-    queryFn: () => fetchPageBySlug(slug),
+    queryKey: pageKeys.adminPage(slug),
+    queryFn: () => fetchDraftPage(slug),
   });
 }

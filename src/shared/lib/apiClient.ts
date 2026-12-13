@@ -43,3 +43,13 @@ export async function apiClient<T>(
   // 204 No Content has no body to parse.
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
+
+/** Returns `null` instead of throwing when the API answers 404. */
+export async function nullIfNotFound<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}

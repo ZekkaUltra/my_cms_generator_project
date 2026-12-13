@@ -1,5 +1,6 @@
 import { ApiError, apiClient } from "@/shared/lib/apiClient";
 import type { AuthUser } from "./authContext";
+import type { RegisterInput } from "./authSchemas";
 
 export const authKeys = {
   me: ["auth", "me"] as const,
@@ -19,6 +20,13 @@ export function login(email: string, password: string): Promise<AuthUser> {
   return apiClient<AuthUser>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
+  });
+}
+
+export function register(input: RegisterInput): Promise<AuthUser> {
+  return apiClient<AuthUser>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }
 

@@ -77,6 +77,19 @@ model LoginAttempt {
   @@map("login_attempts")
 }
 
+/// One counted action for rate limits other than login (e.g. registrations
+/// per IP). `bucket` names the rule, `key` is who is limited (an IP, a user id).
+model RateLimitEvent {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  bucket    String
+  key       String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([bucket, key, createdAt])
+  @@index([createdAt])
+  @@map("rate_limit_events")
+}
+
 /// One website managed by the CMS. Every piece of content belongs to a site.
 model Site {
   id           String   @id @default(uuid(7)) @db.Uuid

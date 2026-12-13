@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { ApiError } from "@/shared/lib/apiClient";
 import { Button } from "@/shared/ui/Button";
+import { homeFor } from "./afterLogin";
 import { useAuth } from "./authContext";
 
 export function LoginPage() {
@@ -13,17 +14,18 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const from = (location.state as { from?: string } | null)?.from ?? "/admin";
+  // The admin page the visitor tried to open before being sent here, if any.
+  const from = (location.state as { from?: string } | null)?.from;
 
-  if (user) return <Navigate to={from} replace />;
+  if (user && !submitting) return <Navigate to={from ?? homeFor(user)} replace />;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
+      const loggedIn = await login(email, password);
+      navigate(from ?? homeFor(loggedIn), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError("Wrong email or password.");
@@ -32,7 +34,6 @@ export function LoginPage() {
       } else {
         setError("Could not log in. Please try again.");
       }
-    } finally {
       setSubmitting(false);
     }
   }
@@ -71,6 +72,9 @@ export function LoginPage() {
           {submitting ? "Logging in…" : "Log in"}
         </Button>
       </form>
+      <p className="muted">
+        No account yet? <Link to="/register">Create one</Link>
+      </p>
     </div>
   );
 }

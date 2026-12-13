@@ -48,11 +48,12 @@ export function retryAfterSeconds(
 export class TooManyAttemptsError extends HttpError {
   readonly retryAfter: number;
 
-  constructor(retryAfter: number) {
+  /** `what` completes "Too many …", e.g. "failed login attempts". */
+  constructor(retryAfter: number, what = "failed login attempts") {
     const minutes = Math.ceil(retryAfter / 60);
     super(
       429,
-      `Too many failed login attempts. Try again in ${minutes} minute${minutes > 1 ? "s" : ""}.`,
+      `Too many ${what}. Try again in ${minutes} minute${minutes > 1 ? "s" : ""}.`,
       { "Retry-After": String(retryAfter) },
     );
     this.retryAfter = retryAfter;
@@ -110,4 +111,45 @@ export async function recordFailedLogin(email: string, ip: string): Promise<void
 /** After a successful login, the person clearly knows the password: reset their counter. */
 export async function clearFailedLogins(email: string, ip: string): Promise<void> {
   await getDb().loginAttempt.deleteMany({ where: { email: normalize(email), ip } });
+}
+
+// ── Other rate limits (registrations...) ─────────────────────────────────
+
+export interface Limit {
+  max: number;
+  windowMs: number;
+}
+
+export const REGISTER_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
+
+/**
+ * Counts one action for `bucket`/`key` (e.g. "register" / an IP), or throws
+ * TooManyAttemptsError if `limit.max` actions already happened in the window.
+ * Every attempt counts, successful or not, so it also slows down people
+ * probing which emails already have an account. Refused attempts aren't
+ * counted, so the wait announced in Retry-After stays true.
+ */
+export async function consumeRateLimit(
+  bucket: string,
+  key: string,
+  limit: Limit,
+  what: string,
+): Promise<void> {
+  const db = getDb();
+  const now = new Date();
+  const result = await db.rateLimitEvent.aggregate({
+    where: { bucket, key, createdAt: { gt: new Date(now.getTime() - limit.windowMs) } },
+    _count: { _all: true },
+    _min: { createdAt: true },
+  });
+  const oldest = result._min.createdAt;
+  if (result._count._all >= limit.max && oldest) {
+    throw new TooManyAttemptsError(retryAfterSeconds(oldest, limit.windowMs, now), what);
+  }
+
+  await db.rateLimitEvent.create({ data: { bucket, key } });
+  // Housekeeping: forget old events (IP addresses are personal data).
+  await db.rateLimitEvent.deleteMany({
+    where: { createdAt: { lt: new Date(now.getTime() - RETENTION_MS) } },
+  });
 }

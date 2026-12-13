@@ -1,4 +1,4 @@
-import { ApiError, apiClient } from "@/shared/lib/apiClient";
+import { apiClient, nullIfNotFound } from "@/shared/lib/apiClient";
 import type { Block } from "@/renderer/types";
 import type { AdminPage, Page } from "./types";
 
@@ -7,31 +7,25 @@ import type { AdminPage, Page } from "./types";
  * hooks in `hooks/usePages.ts`. Endpoints live in the `api/` folder.
  */
 
-/** Returns `null` instead of throwing when the API answers 404. */
-async function nullIfNotFound<T>(request: Promise<T>): Promise<T | null> {
-  try {
-    return await request;
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
-  }
-}
-
-const pagePath = (slug: string) => `/admin/pages/${encodeURIComponent(slug)}`;
+const pagesPath = (site: string) => `/admin/sites/${encodeURIComponent(site)}/pages`;
+const pagePath = (site: string, slug: string) =>
+  `${pagesPath(site)}/${encodeURIComponent(slug)}`;
 
 /** Public: published version of a page, or `null` if there is none. */
-export function fetchPublishedPage(slug: string): Promise<Page | null> {
-  return nullIfNotFound(apiClient<Page>(`/pages/${encodeURIComponent(slug)}`));
+export function fetchPublishedPage(site: string, slug: string): Promise<Page | null> {
+  return nullIfNotFound(
+    apiClient<Page>(`/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(slug)}`),
+  );
 }
 
 /** Admin: all pages, drafts included. */
-export function fetchPages(): Promise<AdminPage[]> {
-  return apiClient<AdminPage[]>("/admin/pages");
+export function fetchPages(site: string): Promise<AdminPage[]> {
+  return apiClient<AdminPage[]>(pagesPath(site));
 }
 
 /** Admin: one page with its draft content, or `null` if it doesn't exist. */
-export function fetchDraftPage(slug: string): Promise<AdminPage | null> {
-  return nullIfNotFound(apiClient<AdminPage>(pagePath(slug)));
+export function fetchDraftPage(site: string, slug: string): Promise<AdminPage | null> {
+  return nullIfNotFound(apiClient<AdminPage>(pagePath(site, slug)));
 }
 
 export interface DraftInput {
@@ -41,19 +35,22 @@ export interface DraftInput {
   updatedAt: string;
 }
 
-export function saveDraft(slug: string, draft: DraftInput): Promise<AdminPage> {
-  return apiClient<AdminPage>(pagePath(slug), {
+export function saveDraft(site: string, slug: string, draft: DraftInput): Promise<AdminPage> {
+  return apiClient<AdminPage>(pagePath(site, slug), {
     method: "PUT",
     body: JSON.stringify(draft),
   });
 }
 
-export function publishPage(slug: string): Promise<AdminPage> {
-  return apiClient<AdminPage>(`${pagePath(slug)}/publish`, { method: "POST" });
+export function publishPage(site: string, slug: string): Promise<AdminPage> {
+  return apiClient<AdminPage>(`${pagePath(site, slug)}/publish`, { method: "POST" });
 }
 
-export function createPage(input: { title: string; slug: string }): Promise<AdminPage> {
-  return apiClient<AdminPage>("/admin/pages", {
+export function createPage(
+  site: string,
+  input: { title: string; slug: string },
+): Promise<AdminPage> {
+  return apiClient<AdminPage>(pagesPath(site), {
     method: "POST",
     body: JSON.stringify(input),
   });

@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { loadEnv, type Plugin } from "vite";
-import { resolveApiFile } from "./resolveApiFile";
+import { resolveApiFile } from "./resolveApiFile.js";
 
 /**
  * Development only: serves the files in `api/` from the Vite dev server, the

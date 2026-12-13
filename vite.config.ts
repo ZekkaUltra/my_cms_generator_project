@@ -1,7 +1,7 @@
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
-import { apiDevPlugin } from "./server/dev/apiDevPlugin";
+import { apiDevPlugin } from "./server/dev/apiDevPlugin.js";
 
 export default defineConfig({
   plugins: [react(), apiDevPlugin()],

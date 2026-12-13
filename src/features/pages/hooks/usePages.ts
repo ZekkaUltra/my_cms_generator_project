@@ -1,5 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchDraftPage, fetchPages, fetchPublishedPage } from "../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createPage,
+  fetchDraftPage,
+  fetchPages,
+  fetchPublishedPage,
+  publishPage,
+  saveDraft,
+  type DraftInput,
+} from "../api";
+import type { AdminPage } from "../types";
 
 /**
  * Query keys in one place so caching and invalidation stay consistent.
@@ -31,4 +40,35 @@ export function useDraftPage(slug: string) {
     queryKey: pageKeys.adminPage(slug),
     queryFn: () => fetchDraftPage(slug),
   });
+}
+
+/** After a save/publish: store the fresh page and refresh lists that show it. */
+function useStorePage() {
+  const queryClient = useQueryClient();
+  return (page: AdminPage) => {
+    queryClient.setQueryData(pageKeys.adminPage(page.slug), page);
+    void queryClient.invalidateQueries({ queryKey: pageKeys.adminList, exact: true });
+    void queryClient.invalidateQueries({ queryKey: pageKeys.publicPage(page.slug) });
+  };
+}
+
+export function useSaveDraft(slug: string) {
+  const storePage = useStorePage();
+  return useMutation({
+    mutationFn: (draft: DraftInput) => saveDraft(slug, draft),
+    onSuccess: storePage,
+  });
+}
+
+export function usePublishPage(slug: string) {
+  const storePage = useStorePage();
+  return useMutation({
+    mutationFn: () => publishPage(slug),
+    onSuccess: storePage,
+  });
+}
+
+export function useCreatePage() {
+  const storePage = useStorePage();
+  return useMutation({ mutationFn: createPage, onSuccess: storePage });
 }

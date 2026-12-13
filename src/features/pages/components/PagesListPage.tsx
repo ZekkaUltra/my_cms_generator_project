@@ -1,22 +1,22 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { useAuth } from "@/features/auth/authContext";
+import { canEdit, useCurrentSite } from "@/features/sites/hooks";
 import { describeIssue, newPageSchema, slugify } from "@/renderer/blockSchemas";
 import { ApiError } from "@/shared/lib/apiClient";
+import { adminPath } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/Button";
 import { useCreatePage, usePages } from "../hooks/usePages";
 import type { AdminPage } from "../types";
 
 /** Admin screen: lists all pages, drafts included, and creates new ones. */
 export default function PagesListPage() {
-  const { data: pages, isPending, isError } = usePages();
-  const { user } = useAuth();
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  const site = useCurrentSite();
+  const { data: pages, isPending, isError } = usePages(site.subdomain);
 
   return (
     <div>
       <h1>Pages</h1>
-      {canEdit && <NewPageForm />}
+      {canEdit(site.role) && <NewPageForm site={site.subdomain} />}
       {isPending && <p className="muted">Loading…</p>}
       {isError && <p>Could not load pages.</p>}
       {pages && (
@@ -33,7 +33,7 @@ export default function PagesListPage() {
             {pages.map((page) => (
               <tr key={page.id}>
                 <td>
-                  <Link to={`/admin/pages/${page.slug}`}>{page.title}</Link>
+                  <Link to={adminPath(site.subdomain, `/pages/${page.slug}`)}>{page.title}</Link>
                 </td>
                 <td>/{page.slug}</td>
                 <td>
@@ -60,9 +60,9 @@ function Status({ page }: { page: AdminPage }) {
   );
 }
 
-function NewPageForm() {
+function NewPageForm({ site }: { site: string }) {
   const navigate = useNavigate();
-  const createPage = useCreatePage();
+  const createPage = useCreatePage(site);
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   // The URL follows the title until the user edits the URL themselves.
@@ -79,7 +79,7 @@ function NewPageForm() {
     }
     try {
       const page = await createPage.mutateAsync(parsed.data);
-      navigate(`/admin/pages/${page.slug}`);
+      navigate(adminPath(site, `/pages/${page.slug}`));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not create the page.");
     }

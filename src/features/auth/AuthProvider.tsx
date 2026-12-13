@@ -23,6 +23,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login: async (email, password) => {
         const loggedIn = await authApi.login(email, password);
         queryClient.setQueryData(authApi.authKeys.me, loggedIn);
+        return loggedIn;
+      },
+      register: async (input) => {
+        const registered = await authApi.register(input);
+        queryClient.setQueryData(authApi.authKeys.me, registered);
+        return registered;
       },
       logout: async () => {
         try {

@@ -1,11 +1,12 @@
 import { useEffect, useState, type ComponentType } from "react";
 import { Link, useBlocker, useParams } from "react-router";
-import { useAuth } from "@/features/auth/authContext";
+import { canEdit as canEditRole, useCurrentSite } from "@/features/sites/hooks";
 import { blockLabels } from "@/renderer/blockRegistry";
 import { describeIssue, pageDraftSchema } from "@/renderer/blockSchemas";
 import { PageRenderer } from "@/renderer/PageRenderer";
 import type { Block, BlockType } from "@/renderer/types";
 import { ApiError } from "@/shared/lib/apiClient";
+import { adminPath } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/Button";
 import { blockEditors, type BlockEditorProps } from "../editor/blockEditors";
 import { addBlock, moveBlock, removeBlock, updateBlockProps } from "../editor/blockList";
@@ -15,7 +16,8 @@ import type { AdminPage } from "../types";
 /** Admin screen for one page: edit the draft, preview it, save and publish. */
 export default function PageEditorPage() {
   const { slug = "" } = useParams();
-  const { data: page, isPending, isError, refetch } = useDraftPage(slug);
+  const site = useCurrentSite();
+  const { data: page, isPending, isError, refetch } = useDraftPage(site.subdomain, slug);
 
   if (isPending) return <p className="muted">Loading…</p>;
   if (isError) return <p>Could not load this page.</p>;
@@ -38,8 +40,8 @@ interface PageEditorProps {
 }
 
 function PageEditor({ page, reload }: PageEditorProps) {
-  const { user } = useAuth();
-  const canEdit = user?.role === "admin" || user?.role === "editor";
+  const site = useCurrentSite();
+  const canEdit = canEditRole(site.role);
 
   // `saved` is the last version the server confirmed; title/blocks are the
   // editor's working copy. They differ while there are unsaved changes.
@@ -50,8 +52,8 @@ function PageEditor({ page, reload }: PageEditorProps) {
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const save = useSaveDraft(page.slug);
-  const publish = usePublishPage(page.slug);
+  const save = useSaveDraft(site.subdomain, page.slug);
+  const publish = usePublishPage(site.subdomain, page.slug);
   const busy = save.isPending || publish.isPending;
 
   const dirty =
@@ -126,7 +128,7 @@ function PageEditor({ page, reload }: PageEditorProps) {
   return (
     <div>
       <p>
-        <Link to="/admin/pages">← All pages</Link>
+        <Link to={adminPath(site.subdomain, "/pages")}>← All pages</Link>
       </p>
 
       <div className="editor-toolbar">

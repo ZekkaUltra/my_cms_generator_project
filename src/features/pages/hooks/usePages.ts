@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { siteKeys } from "@/features/sites/hooks";
 import {
   createPage,
   fetchDraftPage,
@@ -12,63 +13,68 @@ import type { AdminPage } from "../types";
 
 /**
  * Query keys in one place so caching and invalidation stay consistent.
- * Public and admin versions of a page are cached separately: the admin sees
- * the draft, visitors see the published revision.
+ * Every key includes the site. Public and admin versions of a page are cached
+ * separately: the admin sees the draft, visitors see the published revision.
  */
 export const pageKeys = {
-  adminList: ["admin", "pages"] as const,
-  adminPage: (slug: string) => ["admin", "pages", slug] as const,
-  publicPage: (slug: string) => ["public", "pages", slug] as const,
+  adminList: (site: string) => ["admin", site, "pages"] as const,
+  adminPage: (site: string, slug: string) => ["admin", site, "pages", slug] as const,
+  publicPage: (site: string, slug: string) => ["public", site, "pages", slug] as const,
 };
 
 /** Public site: the published page. */
-export function usePublishedPage(slug: string) {
+export function usePublishedPage(site: string, slug: string) {
   return useQuery({
-    queryKey: pageKeys.publicPage(slug),
-    queryFn: () => fetchPublishedPage(slug),
+    queryKey: pageKeys.publicPage(site, slug),
+    queryFn: () => fetchPublishedPage(site, slug),
   });
 }
 
 /** Admin: every page, drafts included. */
-export function usePages() {
-  return useQuery({ queryKey: pageKeys.adminList, queryFn: fetchPages });
+export function usePages(site: string) {
+  return useQuery({ queryKey: pageKeys.adminList(site), queryFn: () => fetchPages(site) });
 }
 
 /** Admin: one page's draft. */
-export function useDraftPage(slug: string) {
+export function useDraftPage(site: string, slug: string) {
   return useQuery({
-    queryKey: pageKeys.adminPage(slug),
-    queryFn: () => fetchDraftPage(slug),
+    queryKey: pageKeys.adminPage(site, slug),
+    queryFn: () => fetchDraftPage(site, slug),
   });
 }
 
-/** After a save/publish: store the fresh page and refresh lists that show it. */
-function useStorePage() {
+/** After a save/publish: store the fresh page and refresh what shows it. */
+function useStorePage(site: string) {
   const queryClient = useQueryClient();
   return (page: AdminPage) => {
-    queryClient.setQueryData(pageKeys.adminPage(page.slug), page);
-    void queryClient.invalidateQueries({ queryKey: pageKeys.adminList, exact: true });
-    void queryClient.invalidateQueries({ queryKey: pageKeys.publicPage(page.slug) });
+    queryClient.setQueryData(pageKeys.adminPage(site, page.slug), page);
+    void queryClient.invalidateQueries({ queryKey: pageKeys.adminList(site), exact: true });
+    void queryClient.invalidateQueries({ queryKey: pageKeys.publicPage(site, page.slug) });
+    // The public menu lists published page titles.
+    void queryClient.invalidateQueries({ queryKey: siteKeys.public(site) });
   };
 }
 
-export function useSaveDraft(slug: string) {
-  const storePage = useStorePage();
+export function useSaveDraft(site: string, slug: string) {
+  const storePage = useStorePage(site);
   return useMutation({
-    mutationFn: (draft: DraftInput) => saveDraft(slug, draft),
+    mutationFn: (draft: DraftInput) => saveDraft(site, slug, draft),
     onSuccess: storePage,
   });
 }
 
-export function usePublishPage(slug: string) {
-  const storePage = useStorePage();
+export function usePublishPage(site: string, slug: string) {
+  const storePage = useStorePage(site);
   return useMutation({
-    mutationFn: () => publishPage(slug),
+    mutationFn: () => publishPage(site, slug),
     onSuccess: storePage,
   });
 }
 
-export function useCreatePage() {
-  const storePage = useStorePage();
-  return useMutation({ mutationFn: createPage, onSuccess: storePage });
+export function useCreatePage(site: string) {
+  const storePage = useStorePage(site);
+  return useMutation({
+    mutationFn: (input: { title: string; slug: string }) => createPage(site, input),
+    onSuccess: storePage,
+  });
 }

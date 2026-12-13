@@ -1,6 +1,6 @@
 // POST /api/auth/login  { email, password }: sets the session cookie.
 import { z } from "zod";
-import { authenticate, getSiteRole } from "../../server/lib/auth.js";
+import { authenticate } from "../../server/lib/auth.js";
 import { assertSameOrigin, handler, HttpError, json, readJson } from "../../server/lib/http.js";
 import {
   assertLoginAllowed,
@@ -9,7 +9,6 @@ import {
   recordFailedLogin,
 } from "../../server/lib/rateLimit.js";
 import { createSession } from "../../server/lib/session.js";
-import { getCurrentSite } from "../../server/lib/site.js";
 import { toAuthUser } from "../../server/authUser.js";
 
 const LoginBody = z.object({
@@ -33,9 +32,6 @@ export const POST = handler(async (request) => {
   }
   await clearFailedLogins(email, ip);
 
-  const site = await getCurrentSite(request);
-  const role = await getSiteRole(user.id, site.id);
   const cookie = await createSession(user.id, request);
-
-  return json(toAuthUser(user, role), { headers: { "Set-Cookie": cookie } });
+  return json(await toAuthUser(user), { headers: { "Set-Cookie": cookie } });
 });

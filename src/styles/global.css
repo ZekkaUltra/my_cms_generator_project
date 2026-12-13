@@ -184,6 +184,10 @@ a {
   flex-direction: column;
   gap: 0.25rem;
 }
+.form-error {
+  margin: 0;
+  color: #cf222e;
+}
 .login input {
   padding: 0.5rem;
   border: 1px solid var(--color-border);

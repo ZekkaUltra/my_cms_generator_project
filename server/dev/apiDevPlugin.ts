@@ -25,7 +25,7 @@ export function apiDevPlugin(): Plugin {
 
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url ?? "/", "http://localhost");
+        const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
         if (!url.pathname.startsWith("/api/")) return next();
 
         try {

@@ -36,12 +36,30 @@ model User {
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   memberships    SiteMember[]
+  sessions       Session[]
   pages          Page[]
   pageRevisions  PageRevision[]
   entries        Entry[]
   uploadedMedia  Media[]
 
   @@map("users")
+}
+
+/// A logged-in browser. The cookie holds a random token; only its SHA-256
+/// hash is stored, so a database leak does not reveal usable sessions.
+model Session {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  tokenHash  String   @unique @map("token_hash")
+  userId     String   @map("user_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  expiresAt  DateTime @map("expires_at") @db.Timestamptz
+  userAgent  String?  @map("user_agent")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 /// One website managed by the CMS. Every piece of content belongs to a site.

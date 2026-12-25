@@ -1,9 +1,12 @@
 // GET /api/sites/:site/entries: public, published entries only.
-//   ?type=<key>:            the published entries of a content type, newest first.
-//     &limit=<n>:           at most n of them.
-//     &include=fields:      answer { contentType: { key, name, fields }, entries }
-//                           instead of a plain list, to know how to display them.
-//   ?id=<id>:               one published entry (a draft answers 404).
+//   ?type=<key>:        the published entries of a content type, newest first.
+//     &limit=<n>:       at most n of them.
+//     &offset=<n>:      skip the first n (to load the next ones).
+//   ?id=<id>:           one published entry (a draft answers 404).
+//   &include=fields:    with ?type=, answer { contentType, entries, total };
+//                       with ?id=, answer { contentType, entry }. `contentType`
+//                       is { key, name, fields }: how to display the entries.
+//                       Without it the answer is the plain list, or the entry.
 import {
   handler,
   HttpError,
@@ -15,26 +18,30 @@ import {
 import { getSiteBySubdomain } from "../../../server/lib/site.js";
 import { getPublishedEntry, listPublishedEntries } from "../../../server/content.js";
 
-/** `?limit=`: a whole number from 1 up, or absent. */
-function readLimit(request: Request): number | undefined {
-  const raw = queryParam(request, "limit");
+/** A whole number of at least `min` from the query string, or undefined if absent. */
+function readNumber(request: Request, name: string, min: number): number | undefined {
+  const raw = queryParam(request, name);
   if (raw === null) return undefined;
-  const limit = Number(raw);
-  if (!Number.isInteger(limit) || limit < 1) {
-    throw new HttpError(400, '"limit" must be a whole number, 1 or more');
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min) {
+    throw new HttpError(400, `"${name}" must be a whole number, ${min} or more`);
   }
-  return limit;
+  return value;
 }
 
 export const GET = handler(async (request) => {
   const site = await getSiteBySubdomain(routeParams(request, "/api/sites/:site/entries").site);
-  const id = queryParam(request, "id");
-  if (id) return json(await getPublishedEntry(site.id, id));
+  const withFields = queryParam(request, "include") === "fields";
 
-  const list = await listPublishedEntries(
-    site.id,
-    requiredQueryParam(request, "type"),
-    readLimit(request),
-  );
-  return json(queryParam(request, "include") === "fields" ? list : list.entries);
+  const id = queryParam(request, "id");
+  if (id) {
+    const detail = await getPublishedEntry(site.id, id);
+    return json(withFields ? detail : detail.entry);
+  }
+
+  const list = await listPublishedEntries(site.id, requiredQueryParam(request, "type"), {
+    limit: readNumber(request, "limit", 1),
+    offset: readNumber(request, "offset", 0),
+  });
+  return json(withFields ? list : list.entries);
 });

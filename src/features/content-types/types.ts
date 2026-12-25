@@ -48,8 +48,23 @@ export interface Entry {
 
 /** Published entries with the fields needed to display them (public API). */
 export interface PublicEntryList {
-  contentType: { key: string; name: string; fields: FieldDefinition[] };
+  contentType: PublicContentType;
   entries: PublicEntry[];
+  /** How many published entries the type has in all, for "show more". */
+  total: number;
+}
+
+/** What is needed to display a type's entries. */
+export interface PublicContentType {
+  key: string;
+  name: string;
+  fields: FieldDefinition[];
+}
+
+/** One published entry with the fields needed to display it (public API). */
+export interface PublicEntryDetail {
+  contentType: PublicContentType;
+  entry: PublicEntry;
 }
 
 /** A published entry, as visitors and other apps see it (public API). */

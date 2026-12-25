@@ -6,10 +6,16 @@
 //   DELETE ?id=:    delete (admins and editors).
 //
 // `status` is "draft" or "published". Required fields are only enforced when
-// publishing, so unfinished entries can be saved as drafts.
+// publishing, so unfinished entries can be saved as drafts. Publishing makes
+// content public, so it also needs a verified email address.
 import { z } from "zod";
 import { entryStatusSchema } from "../../../../src/features/content-types/contentSchemas.js";
-import { ALL_ROLES, EDITOR_ROLES, requireSiteRole } from "../../../../server/lib/auth.js";
+import {
+  ALL_ROLES,
+  EDITOR_ROLES,
+  requireSiteRole,
+  requireVerifiedEmail,
+} from "../../../../server/lib/auth.js";
 import {
   assertSameOrigin,
   handler,
@@ -52,15 +58,17 @@ export const POST = handler(async (request) => {
   const { user } = await requireSiteRole(request, site.id, EDITOR_ROLES);
   const type = requiredQueryParam(request, "type");
   const body = await readJson(request, NewEntryBody);
+  if (body.status === "published") requireVerifiedEmail(user);
   return json(await createEntry(site.id, type, body, user.id), { status: 201 });
 });
 
 export const PUT = handler(async (request) => {
   assertSameOrigin(request);
   const site = await getSiteBySubdomain(routeParams(request, ROUTE).site);
-  await requireSiteRole(request, site.id, EDITOR_ROLES);
+  const { user } = await requireSiteRole(request, site.id, EDITOR_ROLES);
   const id = requiredQueryParam(request, "id");
   const body = await readJson(request, SaveEntryBody);
+  if (body.status === "published") requireVerifiedEmail(user);
   return json(
     await updateEntry(site.id, id, {
       data: body.data,

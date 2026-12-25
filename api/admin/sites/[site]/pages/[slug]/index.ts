@@ -3,7 +3,8 @@
 //   GET  ?revisions=1:      its published versions, newest first (any member).
 //   GET  ?revision=<id>:    one published version with its content (any member).
 //   PUT:                    save the draft { title, blocks, updatedAt } (admins and editors).
-//   POST:                   publish, i.e. make the current draft live (admins and editors).
+//   POST:                   publish, i.e. make the current draft live (admins and editors
+//                           whose email address is verified).
 //   POST ?action=unpublish: take the page offline, keeping the draft (admins and editors).
 //   DELETE:                 delete the page and its history (admins and editors).
 //
@@ -11,7 +12,12 @@
 // per deployment.
 import { z } from "zod";
 import { pageDraftSchema } from "../../../../../../src/renderer/blockSchemas.js";
-import { ALL_ROLES, EDITOR_ROLES, requireSiteRole } from "../../../../../../server/lib/auth.js";
+import {
+  ALL_ROLES,
+  EDITOR_ROLES,
+  requireSiteRole,
+  requireVerifiedEmail,
+} from "../../../../../../server/lib/auth.js";
 import {
   assertSameOrigin,
   handler,
@@ -76,7 +82,11 @@ export const POST = handler(async (request) => {
   const { user } = await requireSiteRole(request, site.id, EDITOR_ROLES);
 
   const action = queryParam(request, "action") ?? "publish";
-  if (action === "publish") return json(await publishPage(site.id, params.slug, user.id));
+  if (action === "publish") {
+    // Publishing makes content public: the account's email must be verified.
+    requireVerifiedEmail(user);
+    return json(await publishPage(site.id, params.slug, user.id));
+  }
   if (action === "unpublish") return json(await unpublishPage(site.id, params.slug));
   throw new HttpError(400, `Unknown action "${action}"`);
 });

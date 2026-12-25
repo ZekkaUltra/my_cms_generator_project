@@ -46,6 +46,12 @@ export interface Entry {
   publishedAt: string | null;
 }
 
+/** Published entries with the fields needed to display them (public API). */
+export interface PublicEntryList {
+  contentType: { key: string; name: string; fields: FieldDefinition[] };
+  entries: PublicEntry[];
+}
+
 /** A published entry, as visitors and other apps see it (public API). */
 export interface PublicEntry {
   id: string;

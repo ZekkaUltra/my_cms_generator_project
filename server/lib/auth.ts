@@ -1,5 +1,6 @@
 import type { Role, User } from "../generated/prisma/client.js";
 import { getDb } from "./db.js";
+import { verificationRequired } from "./email.js";
 import { HttpError } from "./http.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { getSessionUser } from "./session.js";
@@ -70,4 +71,25 @@ export async function requireSiteRole(
     throw new HttpError(403, "You don't have permission to do this");
   }
   return { user, role };
+}
+
+/**
+ * True if the user proved they own their email address. Where no email can
+ * be sent (see verificationRequired), nobody can verify, so everyone counts.
+ */
+export function isEmailVerified(user: User): boolean {
+  return user.emailVerifiedAt !== null || !verificationRequired();
+}
+
+/**
+ * Guard for what reaches other people: publishing content and inviting
+ * members. 403 until the account's email address is verified.
+ */
+export function requireVerifiedEmail(user: User): void {
+  if (!isEmailVerified(user)) {
+    throw new HttpError(
+      403,
+      "Confirm your email address first: open the link we emailed you, or ask for a new one from your account page.",
+    );
+  }
 }

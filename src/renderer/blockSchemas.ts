@@ -35,11 +35,29 @@ export const textPropsSchema = z.object({
   content: z.string().trim().min(1, "Text can't be empty").max(20_000),
 });
 
+export const ENTRIES_BLOCK_MAX = 50;
+
+export const entriesPropsSchema = z.object({
+  // Same shape as a content type key (see contentSchemas.ts).
+  contentType: z
+    .string()
+    .min(1, "Choose a content type")
+    .max(50)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Choose a content type"),
+  limit: z
+    .number("Number of entries must be a number")
+    .int("Number of entries must be a whole number")
+    .min(1, "Show at least 1 entry")
+    .max(ENTRIES_BLOCK_MAX, `Show at most ${ENTRIES_BLOCK_MAX} entries`),
+  heading: optionalText(200),
+});
+
 const blockId = z.string().min(1).max(100);
 
 export const blockSchema = z.discriminatedUnion("type", [
   z.object({ id: blockId, type: z.literal("hero"), props: heroPropsSchema }),
   z.object({ id: blockId, type: z.literal("text"), props: textPropsSchema }),
+  z.object({ id: blockId, type: z.literal("entries"), props: entriesPropsSchema }),
 ]);
 
 // Compile-time check: the schema must produce valid `Block`s. If you add a

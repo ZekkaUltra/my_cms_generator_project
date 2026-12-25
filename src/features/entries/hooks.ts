@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { contentTypeKeys } from "@/features/content-types/hooks";
+import { siteKeys } from "@/features/sites/hooks";
 import {
   createEntry,
   deleteEntry,
@@ -37,6 +38,8 @@ function useRefresh(site: string) {
   return () => {
     void queryClient.invalidateQueries({ queryKey: entryKeys.all(site) });
     void queryClient.invalidateQueries({ queryKey: contentTypeKeys.all(site) });
+    // Pages can show entries (the "list of entries" block).
+    void queryClient.invalidateQueries({ queryKey: siteKeys.public(site) });
   };
 }
 

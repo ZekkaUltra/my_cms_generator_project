@@ -123,6 +123,14 @@ export interface Limit {
 export const REGISTER_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
 /** Invitations one person can send: inviting tells whether an email has an account. */
 export const INVITE_LIMIT: Limit = { max: 20, windowMs: 60 * MINUTE };
+/** Verification emails one account can ask for. */
+export const VERIFICATION_EMAIL_LIMIT: Limit = { max: 5, windowMs: 60 * MINUTE };
+/** "Forgot password" requests from one IP address. */
+export const FORGOT_PASSWORD_IP_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
+/** Reset emails sent to one address, so nobody can flood someone's inbox. */
+export const FORGOT_PASSWORD_EMAIL_LIMIT: Limit = { max: 3, windowMs: 60 * MINUTE };
+/** Emailed links one IP address can try (verify or reset). */
+export const EMAIL_LINK_LIMIT: Limit = { max: 30, windowMs: 60 * MINUTE };
 /** Password changes one account can attempt: each one tests the current password. */
 export const PASSWORD_CHANGE_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
 

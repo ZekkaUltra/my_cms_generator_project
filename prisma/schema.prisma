@@ -33,10 +33,14 @@ model User {
   email        String   @unique
   passwordHash String   @map("password_hash")
   name         String
+  /// When the user proved they own the email address, by clicking the link
+  /// we sent there. Null = not verified yet.
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   memberships    SiteMember[]
   sessions       Session[]
+  emailTokens    EmailToken[]
   pages          Page[]
   pageRevisions  PageRevision[]
   entries        Entry[]
@@ -60,6 +64,28 @@ model Session {
   @@index([userId])
   @@index([expiresAt])
   @@map("sessions")
+}
+
+enum EmailTokenPurpose {
+  verify_email
+  reset_password
+}
+
+/// A single-use link sent by email. Like sessions, only a SHA-256 hash of the
+/// token is stored, so a database leak doesn't give working links.
+model EmailToken {
+  id        String            @id @default(uuid(7)) @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique @map("token_hash")
+  expiresAt DateTime          @map("expires_at") @db.Timestamptz
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("email_tokens")
 }
 
 /// A failed login, used to slow down password guessing (see server/lib/rateLimit.ts).

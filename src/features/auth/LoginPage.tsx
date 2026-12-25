@@ -73,6 +73,9 @@ export function LoginPage() {
         </Button>
       </form>
       <p className="muted">
+        <Link to="/forgot-password">Forgot your password?</Link>
+      </p>
+      <p className="muted">
         No account yet? <Link to="/register">Create one</Link>
       </p>
     </div>

@@ -8,6 +8,7 @@ import type {
   EntryData,
   FieldDefinition,
   PublicEntry,
+  PublicEntryList,
 } from "../src/features/content-types/types.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { getDb } from "./lib/db.js";
@@ -285,18 +286,25 @@ function toPublicEntry(
   };
 }
 
-/** Public: published entries of a content type, newest first. */
+/**
+ * Public: published entries of a content type, newest first, with the
+ * type's name and fields so they can be displayed.
+ */
 export async function listPublishedEntries(
   siteId: string,
   typeKey: string,
-): Promise<PublicEntry[]> {
+  limit = MAX_ENTRIES_PER_TYPE,
+): Promise<PublicEntryList> {
   const type = await findContentType(siteId, typeKey);
   const rows = await getDb().entry.findMany({
     where: { siteId, contentTypeId: type.id, status: "published" },
     orderBy: { publishedAt: "desc" },
-    take: MAX_ENTRIES_PER_TYPE,
+    take: Math.min(limit, MAX_ENTRIES_PER_TYPE),
   });
-  return rows.map((row) => toPublicEntry(row, type));
+  return {
+    contentType: { key: type.key, name: type.name, fields: parseFields(type.fields) },
+    entries: rows.map((row) => toPublicEntry(row, type)),
+  };
 }
 
 /** Public: one published entry. A draft answers 404, as if it didn't exist. */

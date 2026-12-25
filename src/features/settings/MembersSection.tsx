@@ -142,7 +142,9 @@ function InviteForm({ site }: { site: string }) {
       const member = await invite.mutateAsync(parsed.data);
       setEmail("");
       setNotice(
-        `${member.name} is invited. No email is sent: tell them to log in and open “Your sites” to accept.`,
+        member.emailed
+          ? `${member.name} is invited and was told by email. They accept from “Your sites”.`
+          : `${member.name} is invited, but no email could be sent: tell them to log in and open “Your sites” to accept.`,
       );
     } catch (err) {
       setError(message(err, "Could not send the invitation."));
@@ -152,7 +154,9 @@ function InviteForm({ site }: { site: string }) {
   return (
     <form className="invite-form" onSubmit={handleSubmit} noValidate>
       <h3>Invite someone</h3>
-      <p className="muted">They need an account first. They accept from their list of sites.</p>
+      <p className="muted">
+        They need an account first. They get an email, and accept from their list of sites.
+      </p>
       <div className="new-page-fields">
         <div className="field">
           <label htmlFor="invite-email">Email</label>

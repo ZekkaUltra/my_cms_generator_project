@@ -1,6 +1,7 @@
 // /api/admin/sites/:site/members
 //   GET:                   members and pending invitations (admins).
-//   POST:                  invite an existing account { email, role } (admins).
+//   POST:                  invite an existing account { email, role } (admins). The answer's
+//                          `emailed` tells whether the person was notified by email.
 //   POST   ?action=accept: the invited user accepts their invitation.
 //   PUT    ?user=<id>:     change a member's role { role } (admins).
 //   DELETE ?user=<id>:     remove a member or cancel an invitation (admins).
@@ -11,7 +12,12 @@ import {
   inviteSchema,
   memberRoleSchema,
 } from "../../../../src/features/auth/authSchemas.js";
-import { ADMIN_ROLES, requireSiteRole, requireUser } from "../../../../server/lib/auth.js";
+import {
+  ADMIN_ROLES,
+  requireSiteRole,
+  requireUser,
+  requireVerifiedEmail,
+} from "../../../../server/lib/auth.js";
 import {
   assertSameOrigin,
   handler,
@@ -31,6 +37,7 @@ import {
   hasMembershipRow,
   inviteMember,
   listMembers,
+  notifyInvitation,
   removeMember,
 } from "../../../../server/members.js";
 
@@ -50,15 +57,21 @@ export const POST = handler(async (request) => {
   if (action === "accept") {
     // The caller has no role yet: the invitation itself is what's checked.
     const user = await requireUser(request);
+    // Whoever accepts must own the invited address: without this, someone
+    // could register with another person's email and take their invitation.
+    requireVerifiedEmail(user);
     await acceptInvitation(site.id, user.id);
     return noContent();
   }
   if (action) throw new HttpError(400, `Unknown action "${action}"`);
 
   const { user } = await requireSiteRole(request, site.id, ADMIN_ROLES);
+  requireVerifiedEmail(user);
   await consumeRateLimit("invite", user.id, INVITE_LIMIT, "invitations");
   const body = await readJson(request, inviteSchema);
-  return json(await inviteMember(site.id, body), { status: 201 });
+  const member = await inviteMember(site.id, body);
+  const emailed = await notifyInvitation(member, { inviter: user, siteName: site.name }, request);
+  return json({ ...member, emailed }, { status: 201 });
 });
 
 export const PUT = handler(async (request) => {

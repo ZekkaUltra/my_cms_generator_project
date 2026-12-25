@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "@/features/auth/authContext";
+import { VerifyEmailBanner } from "@/features/auth/VerifyEmailBanner";
 import { newSiteSchema } from "@/features/auth/authSchemas";
 import { SiteFields, useSiteFields } from "@/features/auth/SiteFields";
 import { describeIssue } from "@/renderer/blockSchemas";
@@ -28,6 +29,7 @@ export default function SitesPage() {
           </button>
         </span>
       </header>
+      <VerifyEmailBanner />
       {user && user.invitations.length > 0 && <Invitations invitations={user.invitations} />}
       {sites.length === 0 ? (
         <p className="muted">You don’t belong to any site yet. Create one below.</p>

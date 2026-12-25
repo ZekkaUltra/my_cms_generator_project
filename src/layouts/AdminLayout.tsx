@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from "react-router";
 import { useAuth } from "@/features/auth/authContext";
+import { VerifyEmailBanner } from "@/features/auth/VerifyEmailBanner";
 import { useCurrentSite } from "@/features/sites/hooks";
 import { adminPath, sitePath } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/Button";
@@ -46,6 +47,7 @@ export default function AdminLayout() {
         </div>
       </aside>
       <main className="admin-main">
+        <VerifyEmailBanner />
         <Outlet />
       </main>
     </div>

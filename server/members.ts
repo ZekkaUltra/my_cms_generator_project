@@ -1,6 +1,9 @@
 import type { Member } from "../src/features/sites/types.js";
-import type { Prisma, Role } from "./generated/prisma/client.js";
+import { invitationEmail } from "./emails.js";
+import type { Prisma, Role, User } from "./generated/prisma/client.js";
+import { appUrl } from "./lib/appUrl.js";
 import { getDb } from "./lib/db.js";
+import { EmailError, emailMode, sendEmail } from "./lib/email.js";
 import { HttpError } from "./lib/http.js";
 import { isUuid } from "./lib/ids.js";
 
@@ -38,8 +41,8 @@ export async function listMembers(siteId: string): Promise<Member[]> {
 }
 
 /**
- * Admin: invites the account with this email. Without an email service the
- * person isn't notified: they see the invitation in their list of sites.
+ * Admin: invites the account with this email. The invitation shows in the
+ * person's list of sites; notifyInvitation also emails them when possible.
  *
  * Note: the answer tells whether an email has an account. Sign-up already
  * does; the caller rate-limits invitations to keep it from being used at scale.
@@ -148,4 +151,31 @@ export async function hasMembershipRow(siteId: string, userId: string): Promise<
     select: { userId: true },
   });
   return row !== null;
+}
+
+/**
+ * Tells the invited person by email. Returns false if no email was sent
+ * (no email service, or sending failed): the invitation still exists, and
+ * the admin is told to pass the word themselves.
+ */
+export async function notifyInvitation(
+  member: Member,
+  context: { inviter: User; siteName: string },
+  request: Request,
+): Promise<boolean> {
+  if (emailMode() === "none") return false;
+  try {
+    await sendEmail(
+      invitationEmail(
+        member.email,
+        { inviterName: context.inviter.name, siteName: context.siteName, role: member.role },
+        appUrl(request),
+      ),
+    );
+    return true;
+  } catch (error) {
+    if (!(error instanceof EmailError)) throw error;
+    console.error(`Invitation email to user ${member.userId} failed: ${error.message}`);
+    return false;
+  }
 }

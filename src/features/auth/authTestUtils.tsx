@@ -8,6 +8,7 @@ export const testUser: AuthUser = {
   id: "u1",
   email: "ada@example.com",
   name: "Ada",
+  emailVerified: true,
   sites: [],
   invitations: [],
 };

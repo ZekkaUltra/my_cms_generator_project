@@ -178,21 +178,31 @@ async function seedDemoSite(reset: boolean) {
       key: "article",
       name: "Article",
       fields: [
-        { key: "title", label: "Title", type: "text", required: true },
-        { key: "body", label: "Body", type: "richtext", required: true },
-        { key: "cover", label: "Cover image", type: "media", required: false },
+        { key: "title", label: "Title", type: "text", required: true, role: "title" },
+        { key: "body", label: "Body", type: "richtext", required: true, role: "body" },
+        { key: "cover", label: "Cover image", type: "media", required: false, role: "cover" },
       ],
     },
   });
-  await db.entry.create({
+  // Published like a page: the data is frozen into a revision that the
+  // entry points to.
+  const articleData = { title: "Hello world", body: "Our first article." };
+  const entry = await db.entry.create({
     data: {
       siteId: site.id,
       contentTypeId: article.id,
       status: "published",
       publishedAt: new Date(),
       createdById: user.id,
-      data: { title: "Hello world", body: "Our first article." },
+      data: articleData,
     },
+  });
+  const entryRevision = await db.entryRevision.create({
+    data: { entryId: entry.id, data: articleData, createdById: user.id },
+  });
+  await db.entry.update({
+    where: { id: entry.id },
+    data: { publishedRevisionId: entryRevision.id },
   });
 
   console.log(

@@ -20,10 +20,14 @@ import {
   useUpdateContentType,
 } from "./hooks";
 import {
+  FIELD_ROLES,
   FIELD_TYPES,
+  fieldRoleLabels,
   fieldTypeLabels,
+  roleFieldType,
   type ContentType,
   type FieldDefinition,
+  type FieldRole,
   type FieldType,
 } from "./types";
 
@@ -64,7 +68,14 @@ const toRows = (fields: FieldDefinition[]): FieldRow[] =>
   fields.map((field) => ({ ...field, id: crypto.randomUUID(), autoKey: false }));
 
 const toFields = (rows: FieldRow[]): FieldDefinition[] =>
-  rows.map(({ key, label, type, required }) => ({ key, label, type, required }));
+  rows.map(({ key, label, type, required, role }) => ({
+    key,
+    label,
+    type,
+    required,
+    // Only stored when set, and only if it still fits the field's type.
+    ...(role && roleFieldType[role] === type ? { role } : {}),
+  }));
 
 function ContentTypeForm({ existing }: { existing?: ContentType }) {
   const site = useCurrentSite();
@@ -98,6 +109,18 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
 
   function changeRow(index: number, patch: Partial<FieldRow>) {
     edit(() => setRows((all) => all.map((row, i) => (i === index ? { ...row, ...patch } : row))));
+  }
+
+  /** Gives a field a role, taking it away from the field that had it. */
+  function setRole(index: number, role: FieldRole | undefined) {
+    edit(() =>
+      setRows((all) =>
+        all.map((row, i) => {
+          if (i === index) return { ...row, role };
+          return role && row.role === role ? { ...row, role: undefined } : row;
+        }),
+      ),
+    );
   }
 
   function moveRow(index: number, direction: -1 | 1) {
@@ -229,6 +252,11 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
         </div>
 
         <h2>Fields</h2>
+        <p className="muted">
+          “Shown as” says how a field is used on the entry’s page and in lists: as its title, its
+          cover image or its main text. Without a choice, the first text, image and long text
+          fields are used.
+        </p>
         {existing && existing.entryCount > 0 && (
           <p className="muted">
             This type has {existing.entryCount} {existing.entryCount === 1 ? "entry" : "entries"}.
@@ -267,11 +295,31 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
                   <select
                     id={`type-${row.id}`}
                     value={row.type}
-                    onChange={(e) => changeRow(index, { type: e.target.value as FieldType })}
+                    onChange={(e) => {
+                      const type = e.target.value as FieldType;
+                      // A role only fits one type: drop it if the type changes.
+                      const keepsRole = row.role && roleFieldType[row.role] === type;
+                      changeRow(index, { type, role: keepsRole ? row.role : undefined });
+                    }}
                   >
                     {FIELD_TYPES.map((type) => (
                       <option key={type} value={type}>
                         {fieldTypeLabels[type]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor={`role-${row.id}`}>Shown as</label>
+                  <select
+                    id={`role-${row.id}`}
+                    value={row.role ?? ""}
+                    onChange={(e) => setRole(index, (e.target.value || undefined) as FieldRole | undefined)}
+                  >
+                    <option value="">Ordinary field</option>
+                    {FIELD_ROLES.filter((role) => roleFieldType[role] === row.type).map((role) => (
+                      <option key={role} value={role}>
+                        {fieldRoleLabels[role]}
                       </option>
                     ))}
                   </select>

@@ -87,7 +87,8 @@ api/                # API endpoints: each file is a URL (Vercel Functions)
         ├── index.ts         # PUT (rename the site), DELETE (delete the site)
         ├── members.ts       # GET, POST (invite, ?action=accept), PUT ?user=, DELETE ?user=
         ├── content-types.ts # GET, POST, PUT ?key=, DELETE ?key=
-        ├── entries.ts       # GET ?type= or ?id=, POST ?type=, PUT ?id=, DELETE ?id=
+        ├── entries.ts       # GET ?type=, ?id= (&revisions=1, &revision=), POST ?type= (create draft),
+        │                    # POST ?id=&action=publish|unpublish, PUT ?id= (save draft), DELETE ?id=
         └── pages/
             ├── index.ts         # GET (list) and POST (create) pages
             └── [slug]/index.ts  # GET (draft, ?revisions=1, ?revision=), PUT (save draft),
@@ -234,7 +235,9 @@ A **content type** describes a kind of content: a name, a key (`article`) and a 
 - **Field types:** text, long text, number, yes/no, date and image URL (`media`). An image is a URL until file uploads exist. Long text is plain text, not HTML.
 - **Content types** (`/admin/<site>/content-types`): only the site's admins can create, change or delete them. A type can only be deleted once it has no entries. Its key can't change.
 - **Entries** (`/admin/<site>/entries`): admins and editors create, edit, publish, unpublish and delete them. The form is generated from the type's fields.
-- **Draft vs published:** an entry is `draft` or `published`. Required fields are only enforced when publishing, so an unfinished entry can be saved as a draft. Unlike pages, entries have no revisions: saving a published entry changes what's public right away.
+- **Draft and live versions, like pages:** editors change the entry's draft; visitors see the last published version. **Save draft** never changes what visitors see. **Publish** copies the draft into a new `entry_revisions` row, which becomes the live version. Required fields are checked when publishing, so an unfinished entry can still be saved as a draft.
+- **Unpublish** takes an entry offline and keeps its draft and history. **Version history** lists the published versions (the latest 50); **Restore** loads one into the editor as unsaved changes.
+- **How an entry is displayed:** in the content type, each field's **Shown as** says whether it is the entry's *title* (a text field), *cover image* (an image) or *main text* (a long text). The entry's page shows the title, the cover, the main text, then the other fields; lists show the title, the cover and the beginning of the main text. Without a choice, the first text, image and long text fields are used.
 - **On your pages:** add a **List of entries** block to a page to show a type's latest published entries (see "How pages work").
 - **Public API:** `GET /api/sites/<site>/entries?type=<key>` lists a type's published entries, and `?id=<id>` returns one. Add `&limit=<n>` for the newest n, `&offset=<n>` to skip the first n, and `&include=fields` to also get the type's name and fields (and, for a list, the `total`). Drafts answer `404`. Anyone can read published entries, like published pages.
 - **Changing a type's fields** keeps existing entries. Values of a removed or renamed field are hidden, and dropped the next time the entry is saved.
@@ -244,7 +247,7 @@ A **content type** describes a kind of content: a name, a key (`article`) and a 
 
 ## Database
 
-Tables: `users`, `sessions`, `email_tokens`, `login_attempts`, `rate_limit_events`, `sites`, `site_members` (role per site, and whether the invitation was accepted), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
+Tables (plus `entry_revisions`, the published versions of entries): `users`, `sessions`, `email_tokens`, `login_attempts`, `rate_limit_events`, `sites`, `site_members` (role per site, and whether the invitation was accepted), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
 
 - **Flexible content is JSON:** page blocks, content-type field definitions and entry data are `JSONB` columns. Users can invent content shapes without schema changes.
 - **Draft vs published:** editors change `pages.blocks`. Publishing copies it into a `page_revisions` row, and `pages.published_revision_id` points to it. The public API only reads published revisions.

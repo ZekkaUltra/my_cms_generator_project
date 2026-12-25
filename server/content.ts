@@ -6,6 +6,8 @@ import type {
   ContentType,
   Entry,
   EntryData,
+  EntryRevision,
+  EntryRevisionSummary,
   FieldDefinition,
   PublicContentType,
   PublicEntry,
@@ -163,6 +165,10 @@ export async function deleteContentType(siteId: string, key: string): Promise<vo
 }
 
 // ── Entries ────────────────────────────────────────────────────────────
+//
+// Like pages, an entry has a draft (`data`) and a live version: publishing
+// copies the draft into a new row of `entry_revisions`, which is what
+// visitors see until the next publish.
 
 type EntryRow = {
   id: string;
@@ -170,22 +176,31 @@ type EntryRow = {
   data: unknown;
   updatedAt: Date;
   publishedAt: Date | null;
+  publishedRevision: { data: unknown } | null;
 };
 
+const withLiveData = { publishedRevision: { select: { data: true } } };
+
 function toEntry(row: EntryRow, type: { key: string; fields: unknown }): Entry {
+  const fields = parseFields(type.fields);
+  const data = knownData(fields, row.data);
+  const live = row.publishedRevision;
   return {
     id: row.id,
     type: type.key,
     status: row.status,
-    data: knownData(parseFields(type.fields), row.data),
+    data,
     updatedAt: row.updatedAt.toISOString(),
     publishedAt: row.publishedAt?.toISOString() ?? null,
+    // Compared field by field: JSON key order isn't guaranteed to match.
+    hasUnpublishedChanges:
+      !live || fields.some((f) => data[f.key] !== knownData(fields, live.data)[f.key]),
   };
 }
 
 /** Checks the data against the type's fields, or throws a 400 with the reason. */
-function cleanData(type: { fields: unknown }, data: unknown, status: Entry["status"]): EntryData {
-  const result = validateEntryData(parseFields(type.fields), data, status === "published");
+function cleanData(type: { fields: unknown }, data: unknown, publishing: boolean): EntryData {
+  const result = validateEntryData(parseFields(type.fields), data, publishing);
   if (!result.success) throw new HttpError(400, result.error);
   return result.data;
 }
@@ -197,6 +212,7 @@ export async function listEntries(siteId: string, typeKey: string): Promise<Entr
     where: { siteId, contentTypeId: type.id },
     orderBy: { updatedAt: "desc" },
     take: MAX_ENTRIES_PER_TYPE,
+    include: withLiveData,
   });
   return rows.map((row) => toEntry(row, type));
 }
@@ -205,7 +221,10 @@ export async function listEntries(siteId: string, typeKey: string): Promise<Entr
 async function findEntry(siteId: string, id: string) {
   // A malformed id can't match anything; don't send it to the database.
   const row = isUuid(id)
-    ? await getDb().entry.findFirst({ where: { id, siteId }, include: { contentType: true } })
+    ? await getDb().entry.findFirst({
+        where: { id, siteId },
+        include: { contentType: true, publishedRevision: true },
+      })
     : null;
   if (!row) throw new HttpError(404, "Entry not found");
   return row;
@@ -216,10 +235,11 @@ export async function getEntry(siteId: string, id: string): Promise<Entry> {
   return toEntry(row, row.contentType);
 }
 
+/** Creates an entry as a draft. Required fields are checked when publishing. */
 export async function createEntry(
   siteId: string,
   typeKey: string,
-  input: { data: unknown; status: Entry["status"] },
+  input: { data: unknown },
   userId: string,
 ): Promise<Entry> {
   const db = getDb();
@@ -231,37 +251,31 @@ export async function createEntry(
     data: {
       siteId,
       contentTypeId: type.id,
-      data: cleanData(type, input.data, input.status),
-      status: input.status,
-      publishedAt: input.status === "published" ? new Date() : null,
+      data: cleanData(type, input.data, false),
+      status: "draft",
       createdById: userId,
     },
+    include: withLiveData,
   });
   return toEntry(row, type);
 }
 
 /**
- * Saves an entry. `expectedUpdatedAt` is the version the editor loaded: if
- * someone saved in between, nothing is written and the answer is a 409.
+ * Saves the draft. Visitors keep seeing the published version, if any.
+ * `expectedUpdatedAt` is the version the editor loaded: if someone saved in
+ * between, nothing is written and the answer is a 409.
  */
 export async function updateEntry(
   siteId: string,
   id: string,
-  input: { data: unknown; status: Entry["status"]; expectedUpdatedAt: string },
+  input: { data: unknown; expectedUpdatedAt: string },
 ): Promise<Entry> {
-  const db = getDb();
   const existing = await findEntry(siteId, id);
-  const data = cleanData(existing.contentType, input.data, input.status);
+  const data = cleanData(existing.contentType, input.data, false);
 
-  const result = await db.entry.updateMany({
+  const result = await getDb().entry.updateMany({
     where: { id, siteId, updatedAt: new Date(input.expectedUpdatedAt) },
-    data: {
-      data,
-      status: input.status,
-      // Keep the first publication date while the entry stays published.
-      publishedAt:
-        input.status === "published" ? (existing.publishedAt ?? new Date()) : null,
-    },
+    data: { data },
   });
   if (result.count === 0) {
     throw new HttpError(409, "Someone else changed this entry. Reload to get their version.");
@@ -269,21 +283,119 @@ export async function updateEntry(
   return getEntry(siteId, id);
 }
 
+/**
+ * Publishes the current draft: copies it into a new revision and makes that
+ * revision the one visitors see, in one transaction (all or nothing).
+ * This is where required fields are enforced.
+ */
+export async function publishEntry(siteId: string, id: string, userId: string): Promise<Entry> {
+  const existing = await findEntry(siteId, id);
+  const data = cleanData(existing.contentType, existing.data, true);
+
+  await getDb().$transaction(async (tx) => {
+    const revision = await tx.entryRevision.create({
+      data: { entryId: existing.id, data, createdById: userId },
+    });
+    await tx.entry.update({
+      where: { id: existing.id },
+      data: {
+        status: "published",
+        publishedRevisionId: revision.id,
+        // Keep the first publication date while the entry stays published.
+        publishedAt: existing.publishedAt ?? new Date(),
+      },
+    });
+  });
+  return getEntry(siteId, id);
+}
+
+/** Takes an entry offline. Its draft and version history are kept. */
+export async function unpublishEntry(siteId: string, id: string): Promise<Entry> {
+  const existing = await findEntry(siteId, id);
+  await getDb().entry.update({
+    where: { id: existing.id },
+    data: { status: "draft", publishedRevisionId: null, publishedAt: null },
+  });
+  return getEntry(siteId, id);
+}
+
+/** Deletes an entry for good, with its version history (database cascade). */
 export async function deleteEntry(siteId: string, id: string): Promise<void> {
   const existing = await findEntry(siteId, id);
   await getDb().entry.deleteMany({ where: { id: existing.id, siteId } });
 }
 
+/** How many past versions the history shows. Older ones stay in the database. */
+export const MAX_LISTED_ENTRY_REVISIONS = 50;
+
+const withAuthor = { createdBy: { select: { name: true } } };
+
+function toRevisionSummary(
+  row: { id: string; createdAt: Date; createdBy: { name: string } | null },
+  liveId: string | null,
+): EntryRevisionSummary {
+  return {
+    id: row.id,
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy?.name ?? null,
+    isLive: row.id === liveId,
+  };
+}
+
+/** Admin: the versions of an entry that were published, newest first. */
+export async function listEntryRevisions(
+  siteId: string,
+  id: string,
+): Promise<EntryRevisionSummary[]> {
+  const entry = await findEntry(siteId, id);
+  const rows = await getDb().entryRevision.findMany({
+    where: { entryId: entry.id },
+    orderBy: { createdAt: "desc" },
+    take: MAX_LISTED_ENTRY_REVISIONS,
+    select: { id: true, createdAt: true, ...withAuthor },
+  });
+  return rows.map((row) => toRevisionSummary(row, entry.publishedRevisionId));
+}
+
+/** Admin: one past version with its content, to load it back into the editor. */
+export async function getEntryRevision(
+  siteId: string,
+  id: string,
+  revisionId: string,
+): Promise<EntryRevision> {
+  const entry = await findEntry(siteId, id);
+  // The revision must belong to this entry of this site.
+  const row = isUuid(revisionId)
+    ? await getDb().entryRevision.findFirst({
+        where: { id: revisionId, entryId: entry.id },
+        include: withAuthor,
+      })
+    : null;
+  if (!row) throw new HttpError(404, "Version not found");
+  return {
+    ...toRevisionSummary(row, entry.publishedRevisionId),
+    data: knownData(parseFields(entry.contentType.fields), row.data),
+  };
+}
+
 // ── Public ─────────────────────────────────────────────────────────────
+// Visitors only ever see published revisions, never drafts.
+
+type PublishedRow = {
+  id: string;
+  updatedAt: Date;
+  publishedAt: Date | null;
+  publishedRevision: { data: unknown } | null;
+};
 
 function toPublicEntry(
-  row: EntryRow,
+  row: PublishedRow,
   type: { key: string; fields: unknown },
 ): PublicEntry {
   return {
     id: row.id,
     type: type.key,
-    data: knownData(parseFields(type.fields), row.data),
+    data: knownData(parseFields(type.fields), row.publishedRevision?.data),
     publishedAt: (row.publishedAt ?? row.updatedAt).toISOString(),
   };
 }
@@ -308,13 +420,19 @@ export async function listPublishedEntries(
 ): Promise<PublicEntryList> {
   const db = getDb();
   const type = await findContentType(siteId, typeKey);
-  const where = { siteId, contentTypeId: type.id, status: "published" as const };
+  const where = {
+    siteId,
+    contentTypeId: type.id,
+    status: "published" as const,
+    publishedRevisionId: { not: null },
+  };
   const [rows, total] = await Promise.all([
     db.entry.findMany({
       where,
       // The id breaks ties, so paging never repeats or skips an entry.
       orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
       skip: options.offset ?? 0,
+      include: withLiveData,
       take: Math.min(options.limit ?? MAX_ENTRIES_PER_TYPE, MAX_ENTRIES_PER_TYPE),
     }),
     db.entry.count({ where }),
@@ -329,7 +447,9 @@ export async function listPublishedEntries(
 /** Public: one published entry. A draft answers 404, as if it didn't exist. */
 export async function getPublishedEntry(siteId: string, id: string): Promise<PublicEntryDetail> {
   const row = await findEntry(siteId, id);
-  if (row.status !== "published") throw new HttpError(404, "Entry not found");
+  if (row.status !== "published" || !row.publishedRevision) {
+    throw new HttpError(404, "Entry not found");
+  }
   return {
     contentType: toPublicContentType(row.contentType),
     entry: toPublicEntry(row, row.contentType),

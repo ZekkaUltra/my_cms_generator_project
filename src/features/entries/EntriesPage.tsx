@@ -1,5 +1,5 @@
 import { Link, Navigate, NavLink, useParams } from "react-router";
-import { entryTitle } from "@/features/content-types/contentSchemas";
+import { entryLayout, entryTitle } from "@/features/content-types/contentSchemas";
 import { useContentTypes } from "@/features/content-types/hooks";
 import type { ContentType } from "@/features/content-types/types";
 import { canEdit, useCurrentSite } from "@/features/sites/hooks";
@@ -74,7 +74,7 @@ function EntryTable({ site, type }: { site: string; type: ContentType }) {
     <table className="table">
       <thead>
         <tr>
-          <th>{type.fields.find((f) => f.type === "text")?.label ?? "Entry"}</th>
+          <th>{entryLayout(type.fields).title?.label ?? "Entry"}</th>
           <th>Status</th>
           <th>Updated</th>
         </tr>
@@ -89,6 +89,9 @@ function EntryTable({ site, type }: { site: string; type: ContentType }) {
             </td>
             <td>
               <span className={`badge badge-${entry.status}`}>{entry.status}</span>
+              {entry.status === "published" && entry.hasUnpublishedChanges && (
+                <span className="muted"> · unpublished changes</span>
+              )}
             </td>
             <td>{new Date(entry.updatedAt).toLocaleDateString()}</td>
           </tr>

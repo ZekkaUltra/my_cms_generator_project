@@ -2,15 +2,29 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { entryTitle, validateEntryData } from "@/features/content-types/contentSchemas";
 import { useContentType } from "@/features/content-types/hooks";
-import type { ContentType, Entry, FieldDefinition } from "@/features/content-types/types";
+import type {
+  ContentType,
+  Entry,
+  EntryRevisionSummary,
+  FieldDefinition,
+} from "@/features/content-types/types";
 import { canEdit as canEditRole, useCurrentSite } from "@/features/sites/hooks";
 import { isSafeImageUrl } from "@/renderer/safeUrl";
 import { ApiError } from "@/shared/lib/apiClient";
-import { adminPath } from "@/shared/lib/paths";
+import { adminPath, entryPath } from "@/shared/lib/paths";
 import { useUnsavedChangesWarning } from "@/shared/lib/useUnsavedChangesWarning";
 import { Button } from "@/shared/ui/Button";
 import { toEntryData, toFormValues, type FormValues } from "./entryForm";
-import { useCreateEntry, useDeleteEntry, useEntry, useUpdateEntry } from "./hooks";
+import { fetchEntryRevision } from "./api";
+import {
+  useCreateEntry,
+  useDeleteEntry,
+  useEntry,
+  useEntryRevisions,
+  usePublishEntry,
+  useSaveEntryDraft,
+  useUnpublishEntry,
+} from "./hooks";
 
 /** Admin screen: create an entry (`/:type/new`) or edit one (`/:type/:id`). */
 export default function EntryEditorPage() {
@@ -55,16 +69,23 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   const create = useCreateEntry(site.subdomain, type.key);
-  const update = useUpdateEntry(site.subdomain, entry?.id ?? "");
+  const saveDraftMutation = useSaveEntryDraft(site.subdomain, entry?.id ?? "");
+  const publish = usePublishEntry(site.subdomain);
+  const unpublish = useUnpublishEntry(site.subdomain, entry?.id ?? "");
   const remove = useDeleteEntry(site.subdomain, entry?.id ?? "");
-  const busy = create.isPending || update.isPending || remove.isPending;
+  const saving = create.isPending || saveDraftMutation.isPending;
+  const busy =
+    saving || publish.isPending || unpublish.isPending || remove.isPending || restoring;
 
   const dirty =
     JSON.stringify(values) !== JSON.stringify(toFormValues(type.fields, saved?.data ?? {}));
   const { leaveWithoutAsking } = useUnsavedChangesWarning(dirty && !busy);
   const isPublished = saved?.status === "published";
+  const canPublish = dirty || !saved || saved.hasUnpublishedChanges || !isPublished;
+  const entryPagePath = (id: string) => adminPath(site.subdomain, `/entries/${type.key}/${id}`);
 
   function setValue(key: string, value: string | boolean) {
     setValues((all) => ({ ...all, [key]: value }));
@@ -72,39 +93,91 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
     if (!conflict) setError(null);
   }
 
+  function adopt(fresh: Entry) {
+    setSaved(fresh);
+    setValues(toFormValues(type.fields, fresh.data));
+  }
+
   function showError(err: unknown) {
     if (err instanceof ApiError && err.status === 409) setConflict(true);
     setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
   }
 
-  async function save(status: Entry["status"]) {
+  /**
+   * Checks the form and stores it as the draft (creating the entry the first
+   * time). `publishing` also checks the required fields, before anything is
+   * saved. Returns the saved entry, or null on failure.
+   */
+  async function storeDraft(publishing: boolean): Promise<Entry | null> {
     setError(null);
     setNotice(null);
     // Same rules as the server, checked here for quick feedback.
-    const checked = validateEntryData(type.fields, toEntryData(type.fields, values), status === "published");
-    if (!checked.success) return setError(checked.error);
-
+    const checked = validateEntryData(type.fields, toEntryData(type.fields, values), publishing);
+    if (!checked.success) {
+      setError(checked.error);
+      return null;
+    }
     try {
-      if (!saved) {
-        const created = await create.mutateAsync({ data: checked.data, status });
+      const result = saved
+        ? await saveDraftMutation.mutateAsync({ data: checked.data, updatedAt: saved.updatedAt })
+        : await create.mutateAsync(checked.data);
+      adopt(result);
+      return result;
+    } catch (err) {
+      showError(err);
+      return null;
+    }
+  }
+
+  async function saveDraft() {
+    const wasNew = !saved;
+    const result = await storeDraft(false);
+    if (!result) return;
+    if (wasNew) {
+      // A new entry now has an address of its own.
+      leaveWithoutAsking();
+      navigate(entryPagePath(result.id), { replace: true });
+      return;
+    }
+    setNotice(
+      result.status === "published"
+        ? "Draft saved. Visitors still see the published version until you publish."
+        : "Draft saved.",
+    );
+  }
+
+  async function saveAndPublish() {
+    const wasNew = !saved;
+    const draft = dirty || !saved ? await storeDraft(true) : saved;
+    if (!draft) return;
+    setError(null);
+    try {
+      const result = await publish.mutateAsync(draft.id);
+      adopt(result);
+      setNotice("Published. Visitors now see this version.");
+      if (wasNew) {
         leaveWithoutAsking();
-        navigate(adminPath(site.subdomain, `/entries/${type.key}/${created.id}`), { replace: true });
-        return;
+        navigate(entryPagePath(result.id), { replace: true });
       }
-      const result = await update.mutateAsync({
-        data: checked.data,
-        status,
-        updatedAt: saved.updatedAt,
-      });
-      setSaved(result);
-      setValues(toFormValues(type.fields, result.data));
-      setNotice(
-        status === "published"
-          ? "Published. It’s now available through the public API."
-          : isPublished
-            ? "Unpublished. It’s a draft again."
-            : "Draft saved.",
-      );
+    } catch (err) {
+      showError(err);
+      // The draft was created but not published: continue on its own address.
+      if (wasNew) {
+        leaveWithoutAsking();
+        navigate(entryPagePath(draft.id), { replace: true });
+      }
+    }
+  }
+
+  /** Takes the entry offline. Unsaved edits in the form are left alone. */
+  async function takeOffline() {
+    if (!window.confirm("Unpublish this entry? Visitors will no longer see it until you publish it again.")) return;
+    setError(null);
+    setNotice(null);
+    try {
+      // Only the status changed on the server, so keep the form as it is.
+      setSaved(await unpublish.mutateAsync());
+      setNotice("Unpublished. Visitors no longer see this entry. Its content is kept as a draft.");
     } catch (err) {
       showError(err);
     }
@@ -112,7 +185,7 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
 
   async function handleDelete() {
     if (!saved) return;
-    if (!window.confirm("Delete this entry? This can’t be undone.")) return;
+    if (!window.confirm("Delete this entry? Its version history is deleted too. This can’t be undone.")) return;
     setError(null);
     try {
       await remove.mutateAsync();
@@ -123,12 +196,38 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
     }
   }
 
+  /**
+   * Loads a past version into the form as unsaved changes. Nothing is stored
+   * until the user saves or publishes, so the usual checks still apply.
+   */
+  async function restore(revision: EntryRevisionSummary) {
+    if (!saved) return;
+    if (dirty && !window.confirm("Replace your unsaved changes with this version?")) return;
+    setError(null);
+    setNotice(null);
+    setRestoring(true);
+    try {
+      const version = await fetchEntryRevision(site.subdomain, saved.id, revision.id);
+      const restored = toFormValues(type.fields, version.data);
+      setValues(restored);
+      const sameAsDraft =
+        JSON.stringify(restored) === JSON.stringify(toFormValues(type.fields, saved.data));
+      setNotice(
+        sameAsDraft
+          ? "The saved draft is already identical to this version."
+          : `Version of ${formatDateTime(version.createdAt)} loaded into the editor. ` +
+              "Save or publish to keep it.",
+      );
+    } catch (err) {
+      showError(err);
+    } finally {
+      setRestoring(false);
+    }
+  }
+
   async function loadLatest() {
     const latest = await reload();
-    if (latest) {
-      setSaved(latest);
-      setValues(toFormValues(type.fields, latest.data));
-    }
+    if (latest) adopt(latest);
     setConflict(false);
     setError(null);
     setNotice(null);
@@ -143,10 +242,19 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
         <div>
           <h1>{saved ? entryTitle(type.fields, saved.data) : `New ${type.name.toLowerCase()}`}</h1>
           <p className="muted">
-            {type.name} ·{" "}
-            <span className={`badge badge-${isPublished ? "published" : "draft"}`}>
-              {isPublished ? "published" : "draft · not public"}
-            </span>
+            {type.name} · <StatusBadge entry={saved} dirty={dirty} />
+            {saved && isPublished && (
+              <>
+                {" · "}
+                <a
+                  href={entryPath(site.subdomain, type.key, saved.id)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View live page ↗
+                </a>
+              </>
+            )}
           </p>
         </div>
         {canEdit && (
@@ -159,21 +267,23 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
                 onClick={() => void handleDelete()}
                 disabled={busy}
               >
-                Delete
+                Delete entry
+              </Button>
+            )}
+            {isPublished && (
+              <Button variant="secondary" onClick={() => void takeOffline()} disabled={busy}>
+                {unpublish.isPending ? "Unpublishing…" : "Unpublish"}
               </Button>
             )}
             <Button
               variant="secondary"
-              onClick={() => void save("draft")}
-              disabled={busy || (!isPublished && !dirty && !!saved)}
+              onClick={() => void saveDraft()}
+              disabled={busy || (!dirty && !!saved)}
             >
-              {isPublished ? "Unpublish" : "Save draft"}
+              {saving && !publish.isPending ? "Saving…" : "Save draft"}
             </Button>
-            <Button
-              onClick={() => void save("published")}
-              disabled={busy || (isPublished && !dirty)}
-            >
-              {isPublished ? "Save changes" : "Publish"}
+            <Button onClick={() => void saveAndPublish()} disabled={busy || !canPublish}>
+              {publish.isPending ? "Publishing…" : dirty && saved ? "Save & publish" : "Publish"}
             </Button>
           </div>
         )}
@@ -206,7 +316,90 @@ function EntryEditor({ type, entry, reload }: EntryEditorProps) {
           />
         ))}
       </fieldset>
+
+      {saved && (
+        <VersionHistory
+          site={site.subdomain}
+          entryId={saved.id}
+          onRestore={canEdit ? (revision) => void restore(revision) : undefined}
+          disabled={busy}
+        />
+      )}
     </div>
+  );
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+function StatusBadge({ entry, dirty }: { entry: Entry | undefined; dirty: boolean }) {
+  if (entry?.status !== "published") {
+    return <span className="badge badge-draft">draft · not visible to visitors</span>;
+  }
+  if (dirty || entry.hasUnpublishedChanges) {
+    return <span className="badge badge-changed">published · changes not live yet</span>;
+  }
+  return <span className="badge badge-published">published</span>;
+}
+
+interface VersionHistoryProps {
+  site: string;
+  entryId: string;
+  /** Undefined for people who can't edit: they can only look. */
+  onRestore?: (revision: EntryRevisionSummary) => void;
+  disabled: boolean;
+}
+
+/** The versions of the entry that were published, newest first. */
+function VersionHistory({ site, entryId, onRestore, disabled }: VersionHistoryProps) {
+  const { data: revisions, isPending, isError } = useEntryRevisions(site, entryId);
+
+  return (
+    <section className="history" aria-labelledby="history-title">
+      <h2 id="history-title">Version history</h2>
+      <p className="muted">
+        Each time the entry is published, that version is kept. Restoring one loads it into the
+        editor; nothing changes for visitors until you publish.
+      </p>
+      {isPending && <p className="muted">Loading…</p>}
+      {isError && <p>Could not load the history.</p>}
+      {revisions?.length === 0 && <p className="muted">This entry has never been published.</p>}
+      {revisions && revisions.length > 0 && (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Published</th>
+              <th>By</th>
+              {onRestore && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {revisions.map((revision) => (
+              <tr key={revision.id}>
+                <td>
+                  {formatDateTime(revision.createdAt)}{" "}
+                  {revision.isLive && <span className="badge badge-published">live</span>}
+                </td>
+                <td>{revision.createdBy ?? <span className="muted">deleted account</span>}</td>
+                {onRestore && (
+                  <td>
+                    <Button
+                      variant="secondary"
+                      onClick={() => onRestore(revision)}
+                      disabled={disabled}
+                      aria-label={`Restore the version of ${formatDateTime(revision.createdAt)}`}
+                    >
+                      Restore
+                    </Button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

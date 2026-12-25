@@ -13,12 +13,34 @@ export const fieldTypeLabels: Record<FieldType, string> = {
   media: "Image URL",
 };
 
+/**
+ * The part a field plays when an entry is displayed: its title, its cover
+ * image or its main text. At most one field per role in a content type.
+ */
+export const FIELD_ROLES = ["title", "cover", "body"] as const;
+export type FieldRole = (typeof FIELD_ROLES)[number];
+
+/** The field type each role needs. */
+export const roleFieldType: Record<FieldRole, FieldType> = {
+  title: "text",
+  cover: "media",
+  body: "richtext",
+};
+
+export const fieldRoleLabels: Record<FieldRole, string> = {
+  title: "Title",
+  cover: "Cover image",
+  body: "Main text",
+};
+
 /** One field of a content type, e.g. { key: "title", label: "Title", type: "text", required: true }. */
 export interface FieldDefinition {
   key: string;
   label: string;
   type: FieldType;
   required: boolean;
+  /** How the field is used on the entry's page and in lists. Absent = an ordinary field. */
+  role?: FieldRole;
 }
 
 /** The shape of a kind of content, e.g. "Article". */
@@ -41,9 +63,28 @@ export interface Entry {
   /** Key of its content type. */
   type: string;
   status: "draft" | "published";
+  /** The draft being edited. Visitors see the last published version. */
   data: EntryData;
   updatedAt: string;
   publishedAt: string | null;
+  /** True when the draft differs from what visitors currently see. */
+  hasUnpublishedChanges: boolean;
+}
+
+/** One published version of an entry, as listed in its history. */
+export interface EntryRevisionSummary {
+  id: string;
+  /** When this version was published. */
+  createdAt: string;
+  /** Name of who published it, or null if that account no longer exists. */
+  createdBy: string | null;
+  /** True for the version visitors currently see. */
+  isLive: boolean;
+}
+
+/** A published version with its content. */
+export interface EntryRevision extends EntryRevisionSummary {
+  data: EntryData;
 }
 
 /** Published entries with the fields needed to display them (public API). */

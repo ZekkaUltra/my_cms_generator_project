@@ -44,6 +44,7 @@ model User {
   pages          Page[]
   pageRevisions  PageRevision[]
   entries        Entry[]
+  entryRevisions EntryRevision[]
   uploadedMedia  Media[]
 
   @@map("users")
@@ -223,8 +224,12 @@ model Entry {
   id            String        @id @default(uuid(7)) @db.Uuid
   siteId        String        @map("site_id") @db.Uuid
   contentTypeId String        @map("content_type_id") @db.Uuid
+  /// The draft being edited. Visitors see `publishedRevision` instead.
   data          Json          @default("{}")
   status        ContentStatus @default(draft)
+
+  /// The revision visitors see. Null until the entry is published once.
+  publishedRevisionId String? @unique @map("published_revision_id") @db.Uuid
 
   createdById String?   @map("created_by") @db.Uuid
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -234,9 +239,27 @@ model Entry {
   site        Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
   contentType ContentType @relation(fields: [contentTypeId], references: [id], onDelete: Restrict)
   createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  revisions         EntryRevision[] @relation("EntryRevisions")
+  publishedRevision EntryRevision?  @relation("PublishedEntryRevision", fields: [publishedRevisionId], references: [id], onDelete: SetNull)
 
   @@index([siteId, contentTypeId, status])
   @@map("entries")
+}
+
+/// A published version of an entry: a frozen copy of its data.
+model EntryRevision {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  entryId     String   @map("entry_id") @db.Uuid
+  data        Json
+  createdById String?  @map("created_by") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  entry       Entry  @relation("EntryRevisions", fields: [entryId], references: [id], onDelete: Cascade)
+  createdBy   User?  @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  publishedOn Entry? @relation("PublishedEntryRevision")
+
+  @@index([entryId, createdAt])
+  @@map("entry_revisions")
 }
 
 /// Metadata of an uploaded file. The file itself lives in object storage.

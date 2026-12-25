@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   contentTypeKeyFromName,
+  entryLayout,
   entryTitle,
   fieldKeyFromLabel,
   newContentTypeSchema,
@@ -104,5 +105,41 @@ describe("helpers", () => {
   it("uses the first text field as the entry title", () => {
     expect(entryTitle(fields, { title: "Hello", body: "x" })).toBe("Hello");
     expect(entryTitle(fields, { body: "x" })).toBe("Untitled");
+  });
+});
+
+describe("field roles", () => {
+  const base = { key: "post", name: "Post" };
+  const text = (key: string, role?: string) => ({ key, label: key, type: "text", required: false, role });
+  const long = (key: string, role?: string) => ({ key, label: key, type: "richtext", required: false, role });
+  const image = (key: string, role?: string) => ({ key, label: key, type: "media", required: false, role });
+
+  it("accepts one field per role, each of the right type", () => {
+    const fields = [text("name", "title"), image("photo", "cover"), long("story", "body"), text("extra")];
+    expect(newContentTypeSchema.safeParse({ ...base, fields }).success).toBe(true);
+  });
+
+  it.each([
+    ["a role on the wrong type of field", [text("name", "body")], /needs a field of another type/],
+    ["two fields with the same role", [text("a", "title"), text("b", "title")], /Only one field can be the title/],
+    ["an unknown role", [text("a", "hero")], /./],
+  ])("rejects %s", (_, fields, message) => {
+    const result = newContentTypeSchema.safeParse({ ...base, fields });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].message).toMatch(message);
+  });
+
+  it("uses the fields given a role", () => {
+    const fields = [text("ref"), text("name", "title"), long("intro"), long("story", "body")] as FieldDefinition[];
+    const layout = entryLayout(fields);
+    expect(layout.title?.key).toBe("name");
+    expect(layout.body?.key).toBe("story");
+    expect(entryTitle(fields, { ref: "A-1", name: "Real title" })).toBe("Real title");
+  });
+
+  it("falls back to the first field of each type when no role is set", () => {
+    const layout = entryLayout([text("name"), image("photo"), long("story")] as FieldDefinition[]);
+    expect([layout.title?.key, layout.cover?.key, layout.body?.key]).toEqual(["name", "photo", "story"]);
+    expect(entryLayout([{ key: "n", label: "N", type: "number", required: false }])).toEqual({});
   });
 });

@@ -4,7 +4,14 @@
 import { z } from "zod";
 import { SAFE_IMAGE_URL } from "../../renderer/safeUrl.js";
 import { slugify } from "../../renderer/blockSchemas.js";
-import { FIELD_TYPES, type EntryData, type FieldDefinition } from "./types.js";
+import {
+  FIELD_ROLES,
+  FIELD_TYPES,
+  fieldRoleLabels,
+  roleFieldType,
+  type EntryData,
+  type FieldDefinition,
+} from "./types.js";
 
 export const MAX_FIELDS = 50;
 const TEXT_MAX = 500;
@@ -23,6 +30,7 @@ export const fieldSchema = z.object({
   label: z.string().trim().min(1, "Field label is required").max(100),
   type: z.enum(FIELD_TYPES),
   required: z.boolean(),
+  role: z.enum(FIELD_ROLES).optional(),
 });
 
 const fieldsSchema = z
@@ -40,6 +48,28 @@ const fieldsSchema = z
         });
       }
       seen.add(field.key);
+    });
+
+    // A role needs the right kind of field, and only one field can have it.
+    const roles = new Set<string>();
+    fields.forEach((field, index) => {
+      if (!field.role) return;
+      const label = fieldRoleLabels[field.role];
+      if (field.type !== roleFieldType[field.role]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "role"],
+          message: `“${label}” needs a field of another type`,
+        });
+      }
+      if (roles.has(field.role)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "role"],
+          message: `Only one field can be the ${label.toLowerCase()}`,
+        });
+      }
+      roles.add(field.role);
     });
   });
 
@@ -61,8 +91,6 @@ export const newContentTypeSchema = z.object({
 
 /** Body of "update content type": the key can't change. */
 export const contentTypeUpdateSchema = newContentTypeSchema.omit({ key: true });
-
-export const entryStatusSchema = z.enum(["draft", "published"]);
 
 /** "Blog post" → "blog-post" */
 export function contentTypeKeyFromName(name: string): string {
@@ -147,9 +175,28 @@ export function validateEntryData(
   return { success: true, data };
 }
 
-/** The text to show for an entry in lists: its first text field. */
+/** Which fields play the title, cover image and main text of an entry. */
+export interface EntryLayout {
+  title?: FieldDefinition;
+  cover?: FieldDefinition;
+  body?: FieldDefinition;
+}
+
+/**
+ * The fields to use as title, cover image and main text. A field given the
+ * role wins; otherwise the first field of the right type is used, so content
+ * types without any role still display sensibly.
+ */
+export function entryLayout(fields: FieldDefinition[]): EntryLayout {
+  const pick = (role: keyof EntryLayout) =>
+    fields.find((f) => f.role === role && f.type === roleFieldType[role]) ??
+    fields.find((f) => f.type === roleFieldType[role]);
+  return { title: pick("title"), cover: pick("cover"), body: pick("body") };
+}
+
+/** The text to show for an entry in lists and as its page's heading. */
 export function entryTitle(fields: FieldDefinition[], data: EntryData): string {
-  const first = fields.find((f) => f.type === "text" && typeof data[f.key] === "string");
-  const title = first ? String(data[first.key]).trim() : "";
-  return title || "Untitled";
+  const field = entryLayout(fields).title;
+  const value = field ? data[field.key] : undefined;
+  return (typeof value === "string" && value.trim()) || "Untitled";
 }

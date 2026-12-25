@@ -37,6 +37,7 @@ const list: PublicEntryList = {
     // Stored before validation existed, or changed by hand: must not be trusted.
     { id: "2", type: "recipe", publishedAt: "2026-12-24T00:00:00.000Z", data: { photo: "javascript:alert(1)" } },
   ],
+  total: 2,
 };
 
 function stubApi(status: number, body: unknown) {
@@ -66,7 +67,7 @@ describe("EntryList", () => {
 
     await screen.findByRole("heading", { name: "Ratatouille" });
     expect(String(fetchMock.mock.calls[0][0])).toBe(
-      "/api/sites/demo/entries?type=recipe&limit=3&include=fields",
+      "/api/sites/demo/entries?type=recipe&limit=3&offset=0&include=fields",
     );
     expect(screen.getByRole("heading", { name: "Our recipes" })).toBeInTheDocument();
   });
@@ -76,9 +77,8 @@ describe("EntryList", () => {
     const { container } = renderBlock({ contentType: "recipe", limit: 3 });
 
     await screen.findByRole("heading", { name: "Ratatouille" });
-    // Long text: paragraphs, with HTML shown as text rather than run.
-    expect(screen.getByText("Cut <b>everything</b>.")).toBeInTheDocument();
-    expect(screen.getByText("Bake.")).toBeInTheDocument();
+    // Long text, with HTML shown as text rather than run.
+    expect(screen.getByText(/Cut <b>everything<\/b>\./)).toBeInTheDocument();
     expect(container.querySelector("b")).toBeNull();
     expect(screen.getByText("45")).toBeInTheDocument();
     expect(screen.getByText("Yes")).toBeInTheDocument();
@@ -94,8 +94,58 @@ describe("EntryList", () => {
     expect(container.querySelectorAll("img")).toHaveLength(1);
   });
 
+  it("links each entry to its own page", async () => {
+    stubApi(200, list);
+    renderBlock({ contentType: "recipe", limit: 3 });
+
+    const title = await screen.findByRole("link", { name: "Ratatouille" });
+    expect(title).toHaveAttribute("href", "/sites/demo/recipe/1");
+    expect(screen.getByRole("link", { name: "Read more: Ratatouille" })).toHaveAttribute(
+      "href",
+      "/sites/demo/recipe/1",
+    );
+  });
+
+  it("shortens long text in the list", async () => {
+    const long = "word ".repeat(100).trim();
+    stubApi(200, {
+      ...list,
+      entries: [{ ...list.entries[0], data: { title: "Long one", steps: long } }],
+      total: 1,
+    });
+    renderBlock({ contentType: "recipe", limit: 3 });
+
+    await screen.findByRole("heading", { name: "Long one" });
+    const text = screen.getByText(/^word word/).textContent ?? "";
+    expect(text.endsWith("…")).toBe(true);
+    expect(text.length).toBeLessThan(long.length);
+  });
+
+  it("offers to show more while entries remain, and loads the next ones", async () => {
+    const page = (ids: string[]) => ({
+      ...list,
+      entries: ids.map((id) => ({ ...list.entries[0], id, data: { title: `Recipe ${id}` } })),
+      total: 3,
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(page(["a", "b"])), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(page(["c"])), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    renderBlock({ contentType: "recipe", limit: 2 });
+
+    const more = await screen.findByRole("button", { name: "Show more" });
+    more.click();
+
+    await screen.findByRole("heading", { name: "Recipe c" });
+    expect(String(fetchMock.mock.calls[1][0])).toContain("offset=2");
+    expect(screen.getByRole("heading", { name: "Recipe a" })).toBeInTheDocument();
+    // Everything is loaded: nothing more to offer.
+    expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
+  });
+
   it("says so when nothing is published", async () => {
-    stubApi(200, { ...list, entries: [] });
+    stubApi(200, { ...list, entries: [], total: 0 });
     renderBlock({ contentType: "recipe", limit: 3 });
     expect(await screen.findByText("Nothing published here yet.")).toBeInTheDocument();
   });

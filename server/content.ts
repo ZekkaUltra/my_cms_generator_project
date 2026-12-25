@@ -7,7 +7,9 @@ import type {
   Entry,
   EntryData,
   FieldDefinition,
+  PublicContentType,
   PublicEntry,
+  PublicEntryDetail,
   PublicEntryList,
 } from "../src/features/content-types/types.js";
 import type { Prisma } from "./generated/prisma/client.js";
@@ -286,30 +288,50 @@ function toPublicEntry(
   };
 }
 
+function toPublicContentType(type: {
+  key: string;
+  name: string;
+  fields: unknown;
+}): PublicContentType {
+  return { key: type.key, name: type.name, fields: parseFields(type.fields) };
+}
+
 /**
  * Public: published entries of a content type, newest first, with the
- * type's name and fields so they can be displayed.
+ * type's name and fields so they can be displayed. `offset` skips the first
+ * entries, to load the next ones.
  */
 export async function listPublishedEntries(
   siteId: string,
   typeKey: string,
-  limit = MAX_ENTRIES_PER_TYPE,
+  options: { limit?: number; offset?: number } = {},
 ): Promise<PublicEntryList> {
+  const db = getDb();
   const type = await findContentType(siteId, typeKey);
-  const rows = await getDb().entry.findMany({
-    where: { siteId, contentTypeId: type.id, status: "published" },
-    orderBy: { publishedAt: "desc" },
-    take: Math.min(limit, MAX_ENTRIES_PER_TYPE),
-  });
+  const where = { siteId, contentTypeId: type.id, status: "published" as const };
+  const [rows, total] = await Promise.all([
+    db.entry.findMany({
+      where,
+      // The id breaks ties, so paging never repeats or skips an entry.
+      orderBy: [{ publishedAt: "desc" }, { id: "desc" }],
+      skip: options.offset ?? 0,
+      take: Math.min(options.limit ?? MAX_ENTRIES_PER_TYPE, MAX_ENTRIES_PER_TYPE),
+    }),
+    db.entry.count({ where }),
+  ]);
   return {
-    contentType: { key: type.key, name: type.name, fields: parseFields(type.fields) },
+    contentType: toPublicContentType(type),
     entries: rows.map((row) => toPublicEntry(row, type)),
+    total,
   };
 }
 
 /** Public: one published entry. A draft answers 404, as if it didn't exist. */
-export async function getPublishedEntry(siteId: string, id: string): Promise<PublicEntry> {
+export async function getPublishedEntry(siteId: string, id: string): Promise<PublicEntryDetail> {
   const row = await findEntry(siteId, id);
   if (row.status !== "published") throw new HttpError(404, "Entry not found");
-  return toPublicEntry(row, row.contentType);
+  return {
+    contentType: toPublicContentType(row.contentType),
+    entry: toPublicEntry(row, row.contentType),
+  };
 }

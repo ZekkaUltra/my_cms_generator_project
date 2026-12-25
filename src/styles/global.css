@@ -617,3 +617,44 @@ a.btn {
 .entry-card dd {
   margin: 0;
 }
+.entry-card h3 a {
+  color: inherit;
+  text-decoration: none;
+}
+.entry-card h3 a:hover {
+  text-decoration: underline;
+}
+.entry-more {
+  margin: 0.75rem 0 0;
+}
+.entry-list-more {
+  text-align: center;
+  margin: 1.5rem 0 0;
+}
+.entry-page {
+  max-width: 720px;
+}
+.entry-page h1 {
+  margin-top: 0;
+}
+.entry-page img {
+  max-width: 100%;
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+.entry-page p {
+  white-space: pre-line;
+}
+.entry-page dl {
+  margin: 1.5rem 0;
+}
+.entry-page dl div {
+  display: flex;
+  gap: 0.5rem;
+}
+.entry-page dt {
+  color: var(--color-muted);
+}
+.entry-page dd {
+  margin: 0;
+}

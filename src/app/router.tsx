@@ -8,6 +8,7 @@ import { RequireAuth, RequireSiteAccess } from "@/features/auth/RequireAuth";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
 import { PublicPage } from "@/features/pages/components/PublicPage";
+import { PublicEntryPage } from "@/features/entries/PublicEntryPage";
 import { LandingPage } from "@/features/platform/LandingPage";
 import { PlatformLayout } from "@/layouts/PlatformLayout";
 import { PublicLayout } from "@/layouts/PublicLayout";
@@ -131,6 +132,8 @@ export const router = createBrowserRouter([
     children: [
       { index: true, Component: PublicPage },
       { path: ":slug", Component: PublicPage },
+      // One entry of a content type, e.g. /sites/bakery/recipe/<id>.
+      { path: ":type/:id", Component: PublicEntryPage },
       { path: "*", Component: NotFound },
     ],
   },

@@ -89,12 +89,13 @@ api/                # API endpoints: each file is a URL (Vercel Functions)
         ├── entries.ts       # GET ?type= or ?id=, POST ?type=, PUT ?id=, DELETE ?id=
         └── pages/
             ├── index.ts         # GET (list) and POST (create) pages
-            └── [slug]/index.ts  # GET (draft), PUT (save draft), POST (publish)
+            └── [slug]/index.ts  # GET (draft, ?revisions=1, ?revision=), PUT (save draft),
+                                 # POST (publish, ?action=unpublish), DELETE
 server/             # Backend code used by the endpoints
 ├── pages.ts                 # Page queries: list, create, save draft, publish
 ├── sites.ts                 # Registration, site creation, the user's sites, public site info
 ├── content.ts               # Content types and entries: queries and limits
-├── lib/                     # db client, sessions, auth guards, rate limiting, passwords, cookies, HTTP helpers
+├── lib/                     # db client, sessions, auth guards, rate limiting, passwords, cookies, HTTP helpers, ids
 ├── dev/                     # Vite plugin that serves api/ during `npm run dev`
 └── generated/               # Prisma client (generated, not committed)
 prisma/
@@ -157,6 +158,9 @@ In a site's admin, **Pages** lists every page and has a **New page** form (title
 - a live preview of the unsaved content;
 - **Save draft:** stores the draft. Visitors don't see it;
 - **Publish:** saves first if needed, then copies the draft into a new `page_revisions` row and makes it the version visitors see. The status shows "changes not live yet" while the draft differs from the published version.
+- **Unpublish:** takes the page offline. Visitors get "Page not found" and it leaves the site's menu. The draft and the history are kept, so it can be published again.
+- **Delete page:** removes the page and its version history for good, after a confirmation.
+- **Version history:** lists the versions that were published (the latest 50), with who published them and which one is live. **Restore** loads a version into the editor as unsaved changes. Nothing is stored and nothing changes for visitors until you save or publish, so the usual validation and conflict checks apply.
 
 Safeguards:
 
@@ -164,7 +168,7 @@ Safeguards:
 - **Image URLs** must start with `https://` or `/`, with no quotes, spaces or parentheses, because they end up in CSS. The Hero component re-checks them before rendering.
 - **Two people editing the same page:** a save sends the `updatedAt` of the version it started from. If someone saved in between, the API answers `409` and the editor offers to load the latest version, instead of overwriting their work.
 - **Leaving with unsaved changes** (a link or closing the tab) asks for confirmation.
-- **Roles:** admins and editors can create, save and publish. Viewers see the editor read-only, and the API refuses their changes with `403`.
+- **Roles:** admins and editors can create, save, publish, unpublish and delete. Viewers see the editor and the history read-only, and the API refuses their changes with `403`.
 - Some page URLs are reserved (`admin`, `api`, `login`…).
 
 ## Content types and entries
@@ -218,8 +222,8 @@ You don't need this to get started: anyone can now register and get their own si
 - **No member management screens:** you can't invite other people to your site yet, change roles, or change your password. Use `npm run db:studio` for now.
 - **Sites live under `/sites/<site>`:** later a site could get its own subdomain (`<site>.yourcms.com`) or custom domain; the `subdomain` and `custom_domain` columns are ready for it.
 - **No site deletion or renaming yet.**
-- **No unpublish or delete yet:** a published page stays published, and pages can't be deleted from the admin.
-- **No revision history screen:** older revisions are kept in `page_revisions` but can't be viewed or restored yet.
+- **Old versions are never pruned:** every publish adds a row to `page_revisions`. The history shows the latest 50.
+- **A deleted page can't be recovered,** and old versions can't be previewed side by side: restoring one into the editor is the way to look at it.
 - **Entries aren't displayed on public pages yet:** there's no block that lists entries, and no pagination or search in the entries API.
 - **No references between entries**, and no rich text formatting.
 - **Placeholder screens:** media and settings are not built yet.

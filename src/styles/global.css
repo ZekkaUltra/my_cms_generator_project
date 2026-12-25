@@ -488,3 +488,12 @@ a.btn {
     grid-template-columns: 1fr;
   }
 }
+
+/* ── Page version history ────────────────────────────────── */
+.history {
+  margin-top: 2.5rem;
+  max-width: 820px;
+}
+.history .table td {
+  vertical-align: middle;
+}

@@ -1,8 +1,14 @@
-import type { AdminPage, Page } from "../src/features/pages/types.js";
+import type {
+  AdminPage,
+  Page,
+  PageRevision,
+  PageRevisionSummary,
+} from "../src/features/pages/types.js";
 import type { Block } from "../src/renderer/types.js";
 import type { Prisma } from "./generated/prisma/client.js";
 import { getDb } from "./lib/db.js";
 import { HttpError } from "./lib/http.js";
+import { isUuid } from "./lib/ids.js";
 
 /**
  * Page queries. Every function takes a siteId so one site can never read or
@@ -159,6 +165,88 @@ export async function publishPage(
   });
 
   return (await getDraftPage(siteId, slug))!;
+}
+
+/**
+ * Admin: takes a page offline. Visitors get "not found"; the draft and the
+ * version history are kept, so it can be published again later.
+ */
+export async function unpublishPage(siteId: string, slug: string): Promise<AdminPage> {
+  const result = await getDb().page.updateMany({
+    where: { siteId, slug },
+    data: { status: "draft", publishedRevisionId: null, publishedAt: null },
+  });
+  if (result.count === 0) throw new HttpError(404, "Page not found");
+  return (await getDraftPage(siteId, slug))!;
+}
+
+/** Admin: deletes a page for good, with its version history (database cascade). */
+export async function deletePage(siteId: string, slug: string): Promise<void> {
+  const result = await getDb().page.deleteMany({ where: { siteId, slug } });
+  if (result.count === 0) throw new HttpError(404, "Page not found");
+}
+
+/** How many past versions the history shows. Older ones stay in the database. */
+export const MAX_LISTED_REVISIONS = 50;
+
+type RevisionRow = {
+  id: string;
+  title: string;
+  createdAt: Date;
+  createdBy: { name: string } | null;
+};
+
+function toRevisionSummary(row: RevisionRow, liveId: string | null): PageRevisionSummary {
+  return {
+    id: row.id,
+    title: row.title,
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy?.name ?? null,
+    isLive: row.id === liveId,
+  };
+}
+
+const withAuthor = { createdBy: { select: { name: true } } };
+
+/** Admin: the versions of a page that were published, newest first. */
+export async function listRevisions(
+  siteId: string,
+  slug: string,
+): Promise<PageRevisionSummary[]> {
+  const page = await getDb().page.findUnique({
+    where: { siteId_slug: { siteId, slug } },
+    select: {
+      publishedRevisionId: true,
+      revisions: {
+        orderBy: { createdAt: "desc" },
+        take: MAX_LISTED_REVISIONS,
+        select: { id: true, title: true, createdAt: true, ...withAuthor },
+      },
+    },
+  });
+  if (!page) throw new HttpError(404, "Page not found");
+  return page.revisions.map((row) => toRevisionSummary(row, page.publishedRevisionId));
+}
+
+/** Admin: one past version with its content, to load it back into the editor. */
+export async function getRevision(
+  siteId: string,
+  slug: string,
+  revisionId: string,
+): Promise<PageRevision> {
+  // The revision must belong to this page of this site. A malformed id can't
+  // match anything; don't send it to the database.
+  const row = isUuid(revisionId)
+    ? await getDb().pageRevision.findFirst({
+        where: { id: revisionId, page: { siteId, slug } },
+        include: { ...withAuthor, page: { select: { publishedRevisionId: true } } },
+      })
+    : null;
+  if (!row) throw new HttpError(404, "Version not found");
+  return {
+    ...toRevisionSummary(row, row.page.publishedRevisionId),
+    blocks: row.blocks as unknown as Block[],
+  };
 }
 
 /**

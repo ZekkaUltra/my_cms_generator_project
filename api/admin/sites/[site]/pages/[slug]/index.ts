@@ -1,6 +1,7 @@
 // /api/admin/sites/:site/pages/:slug
-//   GET: the page with its draft content (any member).
-//   PUT: save the draft { title, blocks, updatedAt } (admins and editors).
+//   GET:  the page with its draft content (any member).
+//   PUT:  save the draft { title, blocks, updatedAt } (admins and editors).
+//   POST: publish, i.e. make the current draft live (admins and editors).
 import { z } from "zod";
 import { pageDraftSchema } from "../../../../../../src/renderer/blockSchemas.js";
 import { ALL_ROLES, EDITOR_ROLES, requireSiteRole } from "../../../../../../server/lib/auth.js";
@@ -13,7 +14,7 @@ import {
   routeParams,
 } from "../../../../../../server/lib/http.js";
 import { getSiteBySubdomain } from "../../../../../../server/lib/site.js";
-import { getDraftPage, updateDraft } from "../../../../../../server/pages.js";
+import { getDraftPage, publishPage, updateDraft } from "../../../../../../server/pages.js";
 
 const ROUTE = "/api/admin/sites/:site/pages/:slug";
 
@@ -44,4 +45,12 @@ export const PUT = handler(async (request) => {
     expectedUpdatedAt: body.updatedAt,
   });
   return json(page);
+});
+
+export const POST = handler(async (request) => {
+  assertSameOrigin(request);
+  const params = routeParams(request, ROUTE);
+  const site = await getSiteBySubdomain(params.site);
+  const { user } = await requireSiteRole(request, site.id, EDITOR_ROLES);
+  return json(await publishPage(site.id, params.slug, user.id));
 });

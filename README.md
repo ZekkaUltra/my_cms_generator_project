@@ -57,8 +57,8 @@ src/
 │   ├── platform/       # Landing page
 │   ├── sites/          # Site list, create site, current-site hooks
 │   ├── pages/          # Pages: types, api, hooks, screens
-│   ├── content-types/  # (placeholder)
-│   ├── entries/        # (placeholder)
+│   ├── content-types/  # Content types: list, editor, shared validation (contentSchemas.ts)
+│   ├── entries/        # Entries: list per content type, editor generated from the fields
 │   ├── media/          # (placeholder)
 │   └── settings/       # (placeholder)
 ├── renderer/       # Turns stored JSON blocks into React components
@@ -80,17 +80,20 @@ api/                # API endpoints: each file is a URL (Vercel Functions)
 │   └── me.ts                # GET  /api/auth/me (current user + their sites, or null)
 ├── sites/[site]/
 │   ├── index.ts             # GET /api/sites/:site (public: name + menu)
+│   ├── entries.ts           # GET /api/sites/:site/entries?type= or ?id= (public, published only)
 │   └── pages/[slug].ts      # GET /api/sites/:site/pages/:slug (public, published only)
 └── admin/sites/
     ├── index.ts             # POST /api/admin/sites (create another site)
-    └── [site]/pages/
-        ├── index.ts         # GET (list) and POST (create) pages
-        └── [slug]/
-            ├── index.ts     # GET (draft) and PUT (save draft)
-            └── publish.ts   # POST: publish
+    └── [site]/
+        ├── content-types.ts # GET, POST, PUT ?key=, DELETE ?key=
+        ├── entries.ts       # GET ?type= or ?id=, POST ?type=, PUT ?id=, DELETE ?id=
+        └── pages/
+            ├── index.ts         # GET (list) and POST (create) pages
+            └── [slug]/index.ts  # GET (draft), PUT (save draft), POST (publish)
 server/             # Backend code used by the endpoints
 ├── pages.ts                 # Page queries: list, create, save draft, publish
 ├── sites.ts                 # Registration, site creation, the user's sites, public site info
+├── content.ts               # Content types and entries: queries and limits
 ├── lib/                     # db client, sessions, auth guards, rate limiting, passwords, cookies, HTTP helpers
 ├── dev/                     # Vite plugin that serves api/ during `npm run dev`
 └── generated/               # Prisma client (generated, not committed)
@@ -108,7 +111,7 @@ prisma/
 - Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there. This also applies to `src/` files the server imports, such as `src/renderer/blockSchemas.ts`. `server/esmImports.test.ts` checks it.
 - Every database query takes a `siteId`, so one site can never read another site's data.
 - Read URL parameters with `routeParams(request, "/api/sites/:site/pages/:slug")` (`server/lib/http.ts`). Vercel serves `api/sites/[site]/pages/[slug].ts` for that URL.
-- Vercel's Hobby plan allows 12 functions (files in `api/`) per deployment; there are 10.
+- Vercel's Hobby plan allows 12 functions (files in `api/`) per deployment, and there are 12. So a new feature can't add a file freely: serve a list and its items from one file with query parameters (as `content-types.ts` and `entries.ts` do with `?key=` and `?id=`), or merge existing files.
 
 ## How pages work
 
@@ -164,6 +167,21 @@ Safeguards:
 - **Roles:** admins and editors can create, save and publish. Viewers see the editor read-only, and the API refuses their changes with `403`.
 - Some page URLs are reserved (`admin`, `api`, `login`…).
 
+## Content types and entries
+
+A **content type** describes a kind of content: a name, a key (`article`) and a list of fields. An **entry** is one piece of content of that type. Both belong to one site.
+
+- **Field types:** text, long text, number, yes/no, date and image URL (`media`). An image is a URL until file uploads exist. Long text is plain text, not HTML.
+- **Content types** (`/admin/<site>/content-types`): only the site's admins can create, change or delete them. A type can only be deleted once it has no entries. Its key can't change.
+- **Entries** (`/admin/<site>/entries`): admins and editors create, edit, publish, unpublish and delete them. The form is generated from the type's fields.
+- **Draft vs published:** an entry is `draft` or `published`. Required fields are only enforced when publishing, so an unfinished entry can be saved as a draft. Unlike pages, entries have no revisions: saving a published entry changes what's public right away.
+- **Public API:** `GET /api/sites/<site>/entries?type=<key>` lists a type's published entries, and `?id=<id>` returns one. Drafts answer `404`. Anyone can read published entries, like published pages.
+- **Changing a type's fields** keeps existing entries. Values of a removed or renamed field are hidden, and dropped the next time the entry is saved.
+- **One set of validation rules** (`src/features/content-types/contentSchemas.ts`) for the browser and the API. The API checks every entry against its type's fields and stores only known fields.
+- **Two people editing the same entry:** handled like pages, with `updatedAt` and a `409`.
+- **Limits:** 50 content types per site, 50 fields per type, 1,000 entries per type.
+- **Not shown on the public site yet:** pages don't have a block that displays entries. For now, published entries are available through the public API only.
+
 ## Database
 
 Tables: `users`, `sessions`, `login_attempts`, `rate_limit_events`, `sites`, `site_members` (role per site), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
@@ -202,7 +220,9 @@ You don't need this to get started: anyone can now register and get their own si
 - **No site deletion or renaming yet.**
 - **No unpublish or delete yet:** a published page stays published, and pages can't be deleted from the admin.
 - **No revision history screen:** older revisions are kept in `page_revisions` but can't be viewed or restored yet.
-- **Placeholder screens:** content types, entries, media and settings are not built yet.
+- **Entries aren't displayed on public pages yet:** there's no block that lists entries, and no pagination or search in the entries API.
+- **No references between entries**, and no rich text formatting.
+- **Placeholder screens:** media and settings are not built yet.
 
 ## Deployment (Vercel)
 

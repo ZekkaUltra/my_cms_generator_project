@@ -82,10 +82,16 @@ export const router = createBrowserRouter([
                   () => import("@/features/content-types/ContentTypesPage"),
                 ),
               },
-              {
-                path: "entries",
-                lazy: lazyScreen(() => import("@/features/entries/EntriesPage")),
-              },
+              { path: "content-types/new", lazy: lazyScreen(
+                  () => import("@/features/content-types/ContentTypeEditorPage"),
+                ) },
+              { path: "content-types/:key", lazy: lazyScreen(
+                  () => import("@/features/content-types/ContentTypeEditorPage"),
+                ) },
+              { path: "entries", lazy: lazyScreen(() => import("@/features/entries/EntriesPage")) },
+              { path: "entries/:type", lazy: lazyScreen(() => import("@/features/entries/EntriesPage")) },
+              { path: "entries/:type/new", lazy: lazyScreen(() => import("@/features/entries/EntryEditorPage")) },
+              { path: "entries/:type/:id", lazy: lazyScreen(() => import("@/features/entries/EntryEditorPage")) },
               {
                 path: "media",
                 lazy: lazyScreen(() => import("@/features/media/MediaPage")),

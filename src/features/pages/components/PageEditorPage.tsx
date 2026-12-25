@@ -1,12 +1,13 @@
-import { useEffect, useState, type ComponentType } from "react";
-import { Link, useBlocker, useParams } from "react-router";
+import { useState, type ComponentType } from "react";
+import { Link, useParams } from "react-router";
 import { canEdit as canEditRole, useCurrentSite } from "@/features/sites/hooks";
 import { blockLabels } from "@/renderer/blockRegistry";
 import { describeIssue, pageDraftSchema } from "@/renderer/blockSchemas";
 import { PageRenderer } from "@/renderer/PageRenderer";
 import type { Block, BlockType } from "@/renderer/types";
 import { ApiError } from "@/shared/lib/apiClient";
-import { adminPath } from "@/shared/lib/paths";
+import { adminPath, sitePath } from "@/shared/lib/paths";
+import { useUnsavedChangesWarning } from "@/shared/lib/useUnsavedChangesWarning";
 import { Button } from "@/shared/ui/Button";
 import { blockEditors, type BlockEditorProps } from "../editor/blockEditors";
 import { addBlock, moveBlock, removeBlock, updateBlockProps } from "../editor/blockList";
@@ -123,7 +124,7 @@ function PageEditor({ page, reload }: PageEditorProps) {
     setNotice(null);
   }
 
-  const liveUrl = saved.slug === "home" ? "/" : `/${saved.slug}`;
+  const liveUrl = sitePath(site.subdomain, saved.slug);
 
   return (
     <div>
@@ -284,22 +285,4 @@ function StatusBadge({ page, dirty }: { page: AdminPage; dirty: boolean }) {
     return <span className="badge badge-changed">published · changes not live yet</span>;
   }
   return <span className="badge badge-published">published</span>;
-}
-
-/** Asks before leaving the page (in-app link or closing the tab) with unsaved changes. */
-function useUnsavedChangesWarning(active: boolean) {
-  const blocker = useBlocker(active);
-
-  useEffect(() => {
-    if (blocker.state !== "blocked") return;
-    if (window.confirm("You have unsaved changes. Leave without saving?")) blocker.proceed();
-    else blocker.reset();
-  }, [blocker]);
-
-  useEffect(() => {
-    if (!active) return;
-    const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
-  }, [active]);
 }

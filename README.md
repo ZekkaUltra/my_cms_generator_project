@@ -4,7 +4,7 @@ A website builder built with React and PostgreSQL. Anyone can register and get t
 
 1. **Platform** (`/`, `/register`, `/login`, `/account`, `/forgot-password`): the landing page, sign-up, log in, your account and password reset.
 2. **Admin** (`/admin`): your list of sites, then each site's back office (`/admin/<site>`) to manage pages, content types and media.
-3. **Public sites** (`/sites/<site>`, `/sites/<site>/<page>`, `/sites/<site>/<content type>/<entry id>`): the websites generated from the content.
+3. **Public sites** (`/sites/<site>`, `/sites/<site>/<page>`, `/sites/<site>/<content type>`, `/sites/<site>/<content type>/<entry id>`): the websites generated from the content.
 
 ## Getting started
 
@@ -238,7 +238,8 @@ A **content type** describes a kind of content: a name, a key (`article`) and a 
 - **Draft and live versions, like pages:** editors change the entry's draft; visitors see the last published version. **Save draft** never changes what visitors see. **Publish** copies the draft into a new `entry_revisions` row, which becomes the live version. Required fields are checked when publishing, so an unfinished entry can still be saved as a draft.
 - **Unpublish** takes an entry offline and keeps its draft and history. **Version history** lists the published versions (the latest 50); **Restore** loads one into the editor as unsaved changes.
 - **How an entry is displayed:** in the content type, each field's **Shown as** says whether it is the entry's *title* (a text field), *cover image* (an image) or *main text* (a long text). The entry's page shows the title, the cover, the main text, then the other fields; lists show the title, the cover and the beginning of the main text. Without a choice, the first text, image and long text fields are used.
-- **On your pages:** add a **List of entries** block to a page to show a type's latest published entries (see "How pages work").
+- **A page per content type, automatically:** as soon as a type has a published entry, the site gets a page listing its entries at `/sites/<site>/<key>` (e.g. `/sites/demo/article`), linked from the menu. So publishing an entry is enough for visitors to see it. Untick "Give this type a page on the site" in the content type to turn it off (`content_types.listed`). A published page with the same address takes precedence.
+- **On your other pages:** add a **List of entries** block to a page to show a type's latest published entries (see "How pages work").
 - **Public API:** `GET /api/sites/<site>/entries?type=<key>` lists a type's published entries, and `?id=<id>` returns one. Add `&limit=<n>` for the newest n, `&offset=<n>` to skip the first n, and `&include=fields` to also get the type's name and fields (and, for a list, the `total`). Drafts answer `404`. Anyone can read published entries, like published pages.
 - **Changing a type's fields** keeps existing entries. Values of a removed or renamed field are hidden, and dropped the next time the entry is saved.
 - **One set of validation rules** (`src/features/content-types/contentSchemas.ts`) for the browser and the API. The API checks every entry against its type's fields and stores only known fields.

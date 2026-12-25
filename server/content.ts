@@ -61,6 +61,7 @@ type ContentTypeRow = {
   key: string;
   name: string;
   fields: unknown;
+  listed: boolean;
   updatedAt: Date;
   _count: { entries: number };
 };
@@ -73,6 +74,7 @@ function toContentType(row: ContentTypeRow): ContentType {
     key: row.key,
     name: row.name,
     fields: parseFields(row.fields),
+    listed: row.listed,
     entryCount: row._count.entries,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -103,7 +105,7 @@ export async function getContentType(siteId: string, key: string): Promise<Conte
 
 export async function createContentType(
   siteId: string,
-  input: { key: string; name: string; fields: FieldDefinition[] },
+  input: { key: string; name: string; fields: FieldDefinition[]; listed: boolean },
 ): Promise<ContentType> {
   const db = getDb();
   if ((await db.contentType.count({ where: { siteId } })) >= MAX_CONTENT_TYPES) {
@@ -116,6 +118,7 @@ export async function createContentType(
         key: input.key,
         name: input.name,
         fields: input.fields as unknown as Prisma.InputJsonValue,
+        listed: input.listed,
       },
       include: withEntryCount,
     });
@@ -136,12 +139,16 @@ export async function createContentType(
 export async function updateContentType(
   siteId: string,
   key: string,
-  input: { name: string; fields: FieldDefinition[] },
+  input: { name: string; fields: FieldDefinition[]; listed: boolean },
 ): Promise<ContentType> {
   const existing = await findContentType(siteId, key);
   const row = await getDb().contentType.update({
     where: { id: existing.id },
-    data: { name: input.name, fields: input.fields as unknown as Prisma.InputJsonValue },
+    data: {
+      name: input.name,
+      fields: input.fields as unknown as Prisma.InputJsonValue,
+      listed: input.listed,
+    },
     include: withEntryCount,
   });
   return toContentType(row);

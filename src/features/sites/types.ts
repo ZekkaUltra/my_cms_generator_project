@@ -13,6 +13,11 @@ export interface PublicSite {
   name: string;
   /** Published pages, home first. */
   pages: { slug: string; title: string }[];
+  /**
+   * Content types that have a public page listing their entries: those set
+   * as "listed" that have at least one published entry.
+   */
+  collections: { key: string; name: string }[];
 }
 
 /** Someone who belongs to a site, or was invited to it, as its admins see them. */

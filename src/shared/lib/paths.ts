@@ -15,3 +15,8 @@ export function sitePath(site: string, slug = "home"): string {
 export function entryPath(site: string, contentType: string, id: string): string {
   return `/sites/${encodeURIComponent(site)}/${encodeURIComponent(contentType)}/${encodeURIComponent(id)}`;
 }
+
+/** The public page listing a content type's entries, e.g. "/sites/bakery/recipe". */
+export function collectionPath(site: string, contentType: string): string {
+  return `/sites/${encodeURIComponent(site)}/${encodeURIComponent(contentType)}`;
+}

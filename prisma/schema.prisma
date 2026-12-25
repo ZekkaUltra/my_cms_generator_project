@@ -208,6 +208,9 @@ model ContentType {
   name   String
   /// Field definitions: [{ key, label, type, required }].
   fields Json   @default("[]")
+  /// True if the public site has a page listing this type's published
+  /// entries (/sites/<site>/<key>), linked from its menu.
+  listed Boolean @default(true)
 
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz

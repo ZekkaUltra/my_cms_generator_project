@@ -69,21 +69,24 @@ export function RegisterPage() {
               required
             />
           </label>
-          <label>
-            Password
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              maxLength={200}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              aria-describedby="password-hint"
-            />
+          {/* The hint is outside the label so it isn't read as part of the field's name. */}
+          <div className="field-group">
+            <label>
+              Password
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                maxLength={200}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                aria-describedby="password-hint"
+              />
+            </label>
             <span id="password-hint" className="muted hint">
               At least {PASSWORD_MIN} characters.
             </span>
-          </label>
+          </div>
         </fieldset>
         <fieldset>
           <legend>Your site</legend>

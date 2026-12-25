@@ -2,7 +2,7 @@
 
 A website builder built with React and PostgreSQL. Anyone can register and get their own site. It has three parts:
 
-1. **Platform** (`/`, `/register`, `/login`): the landing page, sign-up and log in.
+1. **Platform** (`/`, `/register`, `/login`, `/account`): the landing page, sign-up, log in and your account.
 2. **Admin** (`/admin`): your list of sites, then each site's back office (`/admin/<site>`) to manage pages, content types and media.
 3. **Public sites** (`/sites/<site>`, `/sites/<site>/<page>`): the websites generated from the content.
 
@@ -53,14 +53,14 @@ src/
 ├── layouts/        # PlatformLayout (landing, login, register), AdminLayout (sidebar), PublicLayout (site header)
 ├── features/       # One folder per business area
 │   ├── admin/          # Dashboard
-│   ├── auth/           # Login, register, AuthProvider, route guards, shared validation (authSchemas.ts)
+│   ├── auth/           # Login, register, account, AuthProvider, route guards, shared validation (authSchemas.ts)
 │   ├── platform/       # Landing page
 │   ├── sites/          # Site list, create site, current-site hooks
 │   ├── pages/          # Pages: types, api, hooks, screens
 │   ├── content-types/  # Content types: list, editor, shared validation (contentSchemas.ts)
 │   ├── entries/        # Entries: list per content type, editor generated from the fields
 │   ├── media/          # (placeholder)
-│   └── settings/       # (placeholder)
+│   └── settings/       # Site name, members and invitations, leave or delete the site
 ├── renderer/       # Turns stored JSON blocks into React components
 │   ├── blocks/         # One component per block type
 │   ├── blockRegistry.ts
@@ -74,10 +74,8 @@ src/
 
 api/                # API endpoints: each file is a URL (Vercel Functions)
 ├── auth/
-│   ├── register.ts          # POST /api/auth/register  { name, email, password, siteName, subdomain }
-│   ├── login.ts             # POST /api/auth/login  { email, password }
-│   ├── logout.ts            # POST /api/auth/logout
-│   └── me.ts                # GET  /api/auth/me (current user + their sites, or null)
+│   ├── session.ts           # GET (current user, sites, invitations), POST (log in), DELETE (log out)
+│   └── account.ts           # POST (register), PUT (change password)
 ├── sites/[site]/
 │   ├── index.ts             # GET /api/sites/:site (public: name + menu)
 │   ├── entries.ts           # GET /api/sites/:site/entries?type= or ?id= (public, published only)
@@ -85,6 +83,8 @@ api/                # API endpoints: each file is a URL (Vercel Functions)
 └── admin/sites/
     ├── index.ts             # POST /api/admin/sites (create another site)
     └── [site]/
+        ├── index.ts         # PUT (rename the site), DELETE (delete the site)
+        ├── members.ts       # GET, POST (invite, ?action=accept), PUT ?user=, DELETE ?user=
         ├── content-types.ts # GET, POST, PUT ?key=, DELETE ?key=
         ├── entries.ts       # GET ?type= or ?id=, POST ?type=, PUT ?id=, DELETE ?id=
         └── pages/
@@ -95,6 +95,8 @@ server/             # Backend code used by the endpoints
 ├── pages.ts                 # Page queries: list, create, save draft, publish
 ├── sites.ts                 # Registration, site creation, the user's sites, public site info
 ├── content.ts               # Content types and entries: queries and limits
+├── members.ts               # Members, invitations, the "at least one admin" rule
+├── account.ts               # Change password
 ├── lib/                     # db client, sessions, auth guards, rate limiting, passwords, cookies, HTTP helpers, ids
 ├── dev/                     # Vite plugin that serves api/ during `npm run dev`
 └── generated/               # Prisma client (generated, not committed)
@@ -112,7 +114,7 @@ prisma/
 - Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there. This also applies to `src/` files the server imports, such as `src/renderer/blockSchemas.ts`. `server/esmImports.test.ts` checks it.
 - Every database query takes a `siteId`, so one site can never read another site's data.
 - Read URL parameters with `routeParams(request, "/api/sites/:site/pages/:slug")` (`server/lib/http.ts`). Vercel serves `api/sites/[site]/pages/[slug].ts` for that URL.
-- Vercel's Hobby plan allows 12 functions (files in `api/`) per deployment, and there are 12. So a new feature can't add a file freely: serve a list and its items from one file with query parameters (as `content-types.ts` and `entries.ts` do with `?key=` and `?id=`), or merge existing files.
+- Vercel's Hobby plan allows 12 functions (files in `api/`) per deployment, and there are 12. So a new feature can't add a file freely: serve several things from one file, told apart by HTTP method and query parameters (as `session.ts`, `members.ts` and `entries.ts` do), or merge existing files.
 
 ## How pages work
 
@@ -146,9 +148,24 @@ TypeScript shows an error until steps 3 to 5 are done.
 - **Log in** (`/login`): goes straight to your site's admin if you have one site, or to the list at `/admin` if you have several. A link to a protected page (e.g. `/admin/demo/pages`) is kept through the login.
 - **More sites:** `/admin` lists your sites and has a **New site** form. One person can own at most 10 sites.
 - **Site addresses** are 3–30 lowercase letters, numbers and dashes. Some are reserved (`admin`, `api`, `www`, `demo`…). The rules are in `src/features/auth/authSchemas.ts`, shared by the browser and the API.
+- **Change your password** at `/account`: it asks for the current one, and logs the account out on every other device. Attempts are limited to 10 per hour.
 - **Sign-up is rate-limited:** 10 attempts per hour per IP address (`rate_limit_events` table), counted whether they succeed or not.
 - **Trade-off:** sign-up says when an email already has an account, which tells a visitor that the email is registered. That's usual for sign-up forms; the rate limit stops it being used at scale.
 - **No email verification yet:** anyone can register with an email they don't own.
+
+## Members and site settings
+
+A site's **Settings** screen (`/admin/<site>/settings`):
+
+- **Roles:** an *admin* does everything, including members, content types and settings. An *editor* creates, edits and publishes pages and entries. A *viewer* only looks.
+- **Invite someone** (admins): by the email of an existing account, with a role. No email is sent: the person sees the invitation under **Your sites** (`/admin`) and accepts or declines it. Until they accept, the invitation gives no access (`site_members.accepted_at` is empty).
+- **Change a role, remove a member, cancel an invitation** (admins).
+- **Leave a site** (anyone, for themselves).
+- **A site always keeps at least one admin:** the last admin can't leave, be removed or be demoted. Checked in a serializable transaction, so two admins can't demote each other at the same moment.
+- **Rename the site** (admins). Its address doesn't change.
+- **Delete the site** (admins): removes it with all its pages, entries and members, after typing the site's address to confirm.
+- **Limits:** 50 members and invitations per site, 20 invitations per hour per person.
+- **Trade-off:** inviting tells an admin whether an email has an account, like sign-up does. The hourly limit keeps it from being used at scale.
 
 ## Editing and publishing
 
@@ -188,7 +205,7 @@ A **content type** describes a kind of content: a name, a key (`article`) and a 
 
 ## Database
 
-Tables: `users`, `sessions`, `login_attempts`, `rate_limit_events`, `sites`, `site_members` (role per site), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
+Tables: `users`, `sessions`, `login_attempts`, `rate_limit_events`, `sites`, `site_members` (role per site, and whether the invitation was accepted), `pages`, `page_revisions`, `content_types`, `entries` and `media`. See `prisma/schema.prisma` for the details.
 
 - **Flexible content is JSON:** page blocks, content-type field definitions and entry data are `JSONB` columns. Users can invent content shapes without schema changes.
 - **Draft vs published:** editors change `pages.blocks`. Publishing copies it into a `page_revisions` row, and `pages.published_revision_id` points to it. The public API only reads published revisions.
@@ -196,7 +213,7 @@ Tables: `users`, `sessions`, `login_attempts`, `rate_limit_events`, `sites`, `si
 
 ## Authentication
 
-- **Login** (`POST /api/auth/login`) checks the password and creates a row in `sessions`. The browser gets a random token in a cookie.
+- **Login** (`POST /api/auth/session`) checks the password and creates a row in `sessions`. The browser gets a random token in a cookie.
 - **The cookie** is `HttpOnly` (page JavaScript can't read it), `SameSite=Lax` and `Secure` over HTTPS, where it's also named with the `__Host-` prefix. It lasts 30 days.
 - **Only a SHA-256 hash of the token** is stored, so a database leak doesn't give working sessions. Passwords are hashed with scrypt.
 - **Logout** deletes the session row, so the cookie stops working right away.
@@ -219,14 +236,14 @@ You don't need this to get started: anyone can now register and get their own si
 
 ## What's temporary
 
-- **No member management screens:** you can't invite other people to your site yet, change roles, or change your password. Use `npm run db:studio` for now.
+- **Invitations need an existing account** and send no email, because the project has no email service yet. For the same reason there's no "forgot password" and no email verification.
+- **You can't change your name or email, or delete your account.**
 - **Sites live under `/sites/<site>`:** later a site could get its own subdomain (`<site>.yourcms.com`) or custom domain; the `subdomain` and `custom_domain` columns are ready for it.
-- **No site deletion or renaming yet.**
 - **Old versions are never pruned:** every publish adds a row to `page_revisions`. The history shows the latest 50.
 - **A deleted page can't be recovered,** and old versions can't be previewed side by side: restoring one into the editor is the way to look at it.
 - **Entries aren't displayed on public pages yet:** there's no block that lists entries, and no pagination or search in the entries API.
 - **No references between entries**, and no rich text formatting.
-- **Placeholder screens:** media and settings are not built yet.
+- **Placeholder screen:** media is not built yet.
 
 ## Deployment (Vercel)
 

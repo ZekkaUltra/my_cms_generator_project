@@ -2,7 +2,7 @@
  * Single place for talking to the backend. Every feature's `api.ts` should
  * go through this so base URL, credentials and error handling stay consistent.
  *
- * Authentication uses an HttpOnly session cookie set by /api/auth/login: the
+ * Authentication uses an HttpOnly session cookie set by /api/auth/session: the
  * browser sends it automatically, and page JavaScript never sees the token.
  *
  * Set the backend URL in a `.env.local` file: VITE_API_URL=http://localhost:3000

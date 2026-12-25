@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "site_members" ADD COLUMN     "accepted_at" TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP;

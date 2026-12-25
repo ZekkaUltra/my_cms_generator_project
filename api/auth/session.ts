@@ -1,4 +1,8 @@
-// POST /api/auth/login  { email, password }: sets the session cookie.
+// /api/auth/session: the login session, kept in an HttpOnly cookie.
+//   GET:    the logged-in user with their sites and invitations, or null when
+//           not logged in (that's a normal state, not an error).
+//   POST:   log in { email, password }: sets the session cookie.
+//   DELETE: log out: deletes the session and clears the cookie.
 import { z } from "zod";
 import { authenticate } from "../../server/lib/auth.js";
 import { assertSameOrigin, handler, HttpError, json, readJson } from "../../server/lib/http.js";
@@ -8,8 +12,15 @@ import {
   getClientIp,
   recordFailedLogin,
 } from "../../server/lib/rateLimit.js";
-import { createSession } from "../../server/lib/session.js";
+import { createSession, destroySession, getSessionUser } from "../../server/lib/session.js";
 import { toAuthUser } from "../../server/authUser.js";
+
+export const GET = handler(async (request) => {
+  const headers = { "Cache-Control": "no-store" };
+  const user = await getSessionUser(request);
+  if (!user) return json(null, { headers });
+  return json(await toAuthUser(user), { headers });
+});
 
 const LoginBody = z.object({
   email: z.string().trim().min(1).max(254),
@@ -34,4 +45,10 @@ export const POST = handler(async (request) => {
 
   const cookie = await createSession(user.id, request);
   return json(await toAuthUser(user), { headers: { "Set-Cookie": cookie } });
+});
+
+export const DELETE = handler(async (request) => {
+  assertSameOrigin(request);
+  const cookie = await destroySession(request);
+  return new Response(null, { status: 204, headers: { "Set-Cookie": cookie } });
 });

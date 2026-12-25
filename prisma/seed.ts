@@ -115,14 +115,13 @@ async function ensureFirstAdmin() {
 async function seedDemoSite(reset: boolean) {
   // A known password only for local resets; otherwise a random, unusable one.
   const password = reset ? "demo-password" : randomBytes(32).toString("hex");
+  const passwordHash = await hashPassword(password);
   const user = await db.user.upsert({
     where: { email: "demo@example.com" },
-    update: {},
-    create: {
-      email: "demo@example.com",
-      name: "Demo Admin",
-      passwordHash: await hashPassword(password),
-    },
+    // A local reset also restores the documented password, in case it was
+    // changed from the account page.
+    update: reset ? { passwordHash } : {},
+    create: { email: "demo@example.com", name: "Demo Admin", passwordHash },
   });
 
   // Start the demo site from scratch (cascades to its pages, entries...).

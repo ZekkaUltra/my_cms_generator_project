@@ -113,6 +113,10 @@ model SiteMember {
   siteId String @map("site_id") @db.Uuid
   userId String @map("user_id") @db.Uuid
   role   Role
+  /// When the user became a member. Null = an invitation they haven't
+  /// accepted yet: it gives no access. Memberships created directly
+  /// (registration, new site, seed) are accepted from the start.
+  acceptedAt DateTime? @default(now()) @map("accepted_at") @db.Timestamptz
 
   site Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

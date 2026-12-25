@@ -38,6 +38,7 @@ export default function AdminLayout() {
           <span>
             {user?.name} <span className="muted">({site.role})</span>
           </span>
+          <Link to="/account">Account</Link>
           <Button variant="secondary" onClick={() => void logout()}>
             Log out
           </Button>

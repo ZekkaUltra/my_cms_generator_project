@@ -112,7 +112,7 @@ prisma/
 
 ### Rules
 
-- A feature can import from `shared/` and `renderer/`. `shared/` never imports from a feature.
+- A feature can import from `shared/` and `renderer/`. `shared/` never imports from a feature. `renderer/` only imports from `features/content-types` (types and field rules), for the block that shows entries.
 - Components get data through hooks (`features/*/hooks`). Hooks call `features/*/api.ts`, which calls `shared/lib/apiClient.ts`.
 - Use the `@/` alias for imports from `src/`, e.g. `import { Button } from "@/shared/ui/Button"`.
 - Backend code (`api/`, `server/`) uses relative imports ending in `.js`, e.g. `import { getDb } from "../lib/db.js"`. Vercel runs it as native ES modules, which need full paths. The `@/` alias doesn't work there. This also applies to `src/` files the server imports, such as `src/renderer/blockSchemas.ts`. `server/esmImports.test.ts` checks it.
@@ -135,6 +135,14 @@ A page is stored as JSON: a list of **blocks**.
 ```
 
 `PageRenderer` looks up each block's `type` in `blockRegistry` and renders the matching component.
+
+| Block | What it shows |
+|---|---|
+| `hero` | A banner with a title, an optional subtitle and background image |
+| `text` | Paragraphs of text |
+| `entries` | The latest published entries of a content type, e.g. your articles: choose the type, how many (1 to 50), and an optional heading |
+
+The `entries` block is the only one that loads data: it asks the public API for the entries of the site in the URL, in the editor's preview too. Each entry shows its first text field as a title, then its other fields by type: images, paragraphs, and a small list for numbers, dates and yes/no. If the content type is deleted later, the block shows nothing.
 
 **To add a new block type:**
 
@@ -227,12 +235,12 @@ A **content type** describes a kind of content: a name, a key (`article`) and a 
 - **Content types** (`/admin/<site>/content-types`): only the site's admins can create, change or delete them. A type can only be deleted once it has no entries. Its key can't change.
 - **Entries** (`/admin/<site>/entries`): admins and editors create, edit, publish, unpublish and delete them. The form is generated from the type's fields.
 - **Draft vs published:** an entry is `draft` or `published`. Required fields are only enforced when publishing, so an unfinished entry can be saved as a draft. Unlike pages, entries have no revisions: saving a published entry changes what's public right away.
-- **Public API:** `GET /api/sites/<site>/entries?type=<key>` lists a type's published entries, and `?id=<id>` returns one. Drafts answer `404`. Anyone can read published entries, like published pages.
+- **On your pages:** add a **List of entries** block to a page to show a type's latest published entries (see "How pages work").
+- **Public API:** `GET /api/sites/<site>/entries?type=<key>` lists a type's published entries, and `?id=<id>` returns one. Add `&limit=<n>` for the newest n, and `&include=fields` to also get the type's name and fields. Drafts answer `404`. Anyone can read published entries, like published pages.
 - **Changing a type's fields** keeps existing entries. Values of a removed or renamed field are hidden, and dropped the next time the entry is saved.
 - **One set of validation rules** (`src/features/content-types/contentSchemas.ts`) for the browser and the API. The API checks every entry against its type's fields and stores only known fields.
 - **Two people editing the same entry:** handled like pages, with `updatedAt` and a `409`.
 - **Limits:** 50 content types per site, 50 fields per type, 1,000 entries per type.
-- **Not shown on the public site yet:** pages don't have a block that displays entries. For now, published entries are available through the public API only.
 
 ## Database
 
@@ -273,7 +281,7 @@ You don't need this to get started: anyone can now register and get their own si
 - **Sites live under `/sites/<site>`:** later a site could get its own subdomain (`<site>.yourcms.com`) or custom domain; the `subdomain` and `custom_domain` columns are ready for it.
 - **Old versions are never pruned:** every publish adds a row to `page_revisions`. The history shows the latest 50.
 - **A deleted page can't be recovered,** and old versions can't be previewed side by side: restoring one into the editor is the way to look at it.
-- **Entries aren't displayed on public pages yet:** there's no block that lists entries, and no pagination or search in the entries API.
+- **An entry has no page of its own:** the entries block shows each entry in full, in a list. There's no "read more" page per entry, and no pagination or search.
 - **No references between entries**, and no rich text formatting.
 - **Placeholder screen:** media is not built yet.
 

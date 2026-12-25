@@ -60,3 +60,26 @@ describe("slugs", () => {
     }
   });
 });
+
+describe("entries block", () => {
+  const block = (props: Record<string, unknown>) => ({ id: "1", type: "entries", props });
+
+  it("accepts a content type and a limit, and drops an empty heading", () => {
+    const result = blockSchema.safeParse(block({ contentType: "blog-post", limit: 5, heading: " " }));
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.props).toEqual({ contentType: "blog-post", limit: 5 });
+  });
+
+  it.each([
+    ["no content type chosen", { contentType: "", limit: 5 }, "Choose a content type"],
+    ["a content type that isn't a key", { contentType: "../admin", limit: 5 }, "Choose a content type"],
+    ["zero entries", { contentType: "article", limit: 0 }, "Show at least 1 entry"],
+    ["too many entries", { contentType: "article", limit: 51 }, "Show at most 50 entries"],
+    ["a decimal limit", { contentType: "article", limit: 2.5 }, "Number of entries must be a whole number"],
+    ["an empty limit", { contentType: "article", limit: null }, "Number of entries must be a number"],
+  ])("rejects %s", (_, props, message) => {
+    const result = blockSchema.safeParse(block(props));
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.error.issues[0].message).toBe(message);
+  });
+});

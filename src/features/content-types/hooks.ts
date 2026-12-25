@@ -30,7 +30,11 @@ export function useContentType(site: string, key: string) {
 /** After any change: refresh the list and every cached content type of the site. */
 function useRefresh(site: string) {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: contentTypeKeys.all(site) });
+  return () => {
+    // Pages can show entries (the "list of entries" block), laid out from the type's fields.
+    void queryClient.invalidateQueries({ queryKey: ["public", site] });
+    return queryClient.invalidateQueries({ queryKey: contentTypeKeys.all(site) });
+  };
 }
 
 export function useCreateContentType(site: string) {

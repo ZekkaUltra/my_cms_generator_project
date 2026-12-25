@@ -18,10 +18,21 @@ export interface TextProps {
   content: string;
 }
 
+/** Shows published entries of a content type, e.g. the latest articles. */
+export interface EntriesProps {
+  /** Key of the content type, e.g. "article". */
+  contentType: string;
+  /** How many entries to show, newest first. */
+  limit: number;
+  /** Optional title above the list. */
+  heading?: string;
+}
+
 /** Maps each block `type` to the props its component receives. */
 export interface BlockPropsMap {
   hero: HeroProps;
   text: TextProps;
+  entries: EntriesProps;
 }
 
 export type BlockType = keyof BlockPropsMap;

@@ -80,3 +80,14 @@ export async function destroySession(request: Request): Promise<string> {
     secure: isSecureRequest(request),
   });
 }
+
+/**
+ * Logs the user out everywhere except in the browser making this request.
+ * Call after a password change: a stolen session must stop working.
+ */
+export async function destroyOtherSessions(userId: string, request: Request): Promise<void> {
+  const token = readToken(request);
+  await getDb().session.deleteMany({
+    where: { userId, ...(token ? { tokenHash: { not: hashToken(token) } } : {}) },
+  });
+}

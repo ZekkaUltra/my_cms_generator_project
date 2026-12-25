@@ -9,6 +9,7 @@ export const testUser: AuthUser = {
   email: "ada@example.com",
   name: "Ada",
   sites: [],
+  invitations: [],
 };
 
 function json(status: number, body: unknown) {
@@ -16,16 +17,16 @@ function json(status: number, body: unknown) {
 }
 
 /**
- * Replaces `fetch` with a fake auth API. `/auth/me` answers `session` (401
- * when null) and `/auth/login` always succeeds as `testUser`.
+ * Replaces `fetch` with a fake auth API. `GET /auth/session` answers `session`
+ * (401 when null) and `POST /auth/session` (login) always succeeds as `testUser`.
  */
 export function stubAuthApi(session: AuthUser | null) {
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>(async (url) => {
+    vi.fn<typeof fetch>(async (url, init) => {
       const path = String(url);
-      if (path.endsWith("/auth/login")) return json(200, testUser);
-      if (path.endsWith("/auth/me")) {
+      if (path.endsWith("/auth/session")) {
+        if (init?.method === "POST") return json(200, testUser);
         return session ? json(200, session) : json(401, { error: "Not logged in" });
       }
       return json(500, { error: "Server error" });

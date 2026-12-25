@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { registerSchema, subdomainFromName, subdomainSchema } from "./authSchemas";
+import {
+  changePasswordSchema,
+  inviteSchema,
+  registerSchema,
+  renameSiteSchema,
+  subdomainFromName,
+  subdomainSchema,
+} from "./authSchemas";
 
 const valid = {
   name: "Marie",
@@ -55,5 +62,42 @@ describe("subdomainFromName", () => {
     const result = subdomainFromName("a".repeat(29) + " b");
     expect(result.length).toBeLessThanOrEqual(30);
     expect(result.endsWith("-")).toBe(false);
+  });
+});
+
+describe("changePasswordSchema", () => {
+  it("accepts a long enough new password", () => {
+    const input = { currentPassword: "old", newPassword: "a-long-password" };
+    expect(changePasswordSchema.safeParse(input).success).toBe(true);
+  });
+
+  it.each([
+    ["a short new password", { currentPassword: "old", newPassword: "short" }],
+    ["a missing current password", { currentPassword: "", newPassword: "a-long-password" }],
+  ])("rejects %s", (_, input) => {
+    expect(changePasswordSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("inviteSchema", () => {
+  it("normalizes the email and keeps the role", () => {
+    expect(inviteSchema.parse({ email: " Bob@Example.com ", role: "editor" })).toEqual({
+      email: "bob@example.com",
+      role: "editor",
+    });
+  });
+
+  it.each([
+    ["an unknown role", { email: "bob@example.com", role: "owner" }],
+    ["an invalid email", { email: "bob", role: "viewer" }],
+  ])("rejects %s", (_, input) => {
+    expect(inviteSchema.safeParse(input).success).toBe(false);
+  });
+});
+
+describe("renameSiteSchema", () => {
+  it("trims the name and refuses an empty one", () => {
+    expect(renameSiteSchema.parse({ siteName: "  My site " })).toEqual({ siteName: "My site" });
+    expect(renameSiteSchema.safeParse({ siteName: "   " }).success).toBe(false);
   });
 });

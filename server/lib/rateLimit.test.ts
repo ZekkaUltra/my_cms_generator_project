@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { getClientIp, retryAfterSeconds, TooManyAttemptsError } from "./rateLimit";
 
 function request(headers: Record<string, string>) {
-  return new Request("https://example.com/api/auth/login", { headers });
+  return new Request("https://example.com/api/auth/session", { headers });
 }
 
 describe("getClientIp", () => {

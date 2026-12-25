@@ -9,5 +9,6 @@ export async function toAuthUser(user: User): Promise<AuthUser> {
     email: user.email,
     name: user.name,
     sites: await listUserSites(user.id),
+    invitations: await listUserSites(user.id, false),
   };
 }

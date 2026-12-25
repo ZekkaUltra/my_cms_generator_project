@@ -7,7 +7,10 @@ import { describeIssue } from "@/renderer/blockSchemas";
 import { ApiError } from "@/shared/lib/apiClient";
 import { adminPath, sitePath } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/Button";
+import { useAnswerInvitation } from "@/features/settings/hooks";
+import { roleLabels } from "@/features/settings/roles";
 import { useCreateSite } from "./hooks";
+import type { SiteSummary } from "./types";
 
 /** /admin: the sites the user belongs to, and a form to create another. */
 export default function SitesPage() {
@@ -19,12 +22,13 @@ export default function SitesPage() {
       <header className="sites-header">
         <h1>Your sites</h1>
         <span className="muted">
-          {user?.name} ·{" "}
+          {user?.name} · <Link to="/account">Account</Link> ·{" "}
           <button type="button" className="link-button" onClick={() => void logout()}>
             Log out
           </button>
         </span>
       </header>
+      {user && user.invitations.length > 0 && <Invitations invitations={user.invitations} />}
       {sites.length === 0 ? (
         <p className="muted">You don’t belong to any site yet. Create one below.</p>
       ) : (
@@ -44,6 +48,57 @@ export default function SitesPage() {
       )}
       <NewSiteForm />
     </div>
+  );
+}
+
+/** Sites the user was invited to: they choose whether to join. */
+function Invitations({ invitations }: { invitations: SiteSummary[] }) {
+  const answer = useAnswerInvitation();
+  const [error, setError] = useState<string | null>(null);
+
+  async function handle(site: string, accept: boolean) {
+    setError(null);
+    try {
+      await answer.mutateAsync({ site, accept });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not answer the invitation.");
+    }
+  }
+
+  return (
+    <section className="invitations" aria-labelledby="invitations-title">
+      <h2 id="invitations-title">Invitations</h2>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <ul className="site-list">
+        {invitations.map((site) => (
+          <li key={site.subdomain}>
+            <span className="site-name">{site.name}</span>
+            <span className="muted">
+              /sites/{site.subdomain} · as {roleLabels[site.role].toLowerCase()}
+            </span>
+            <Button
+              onClick={() => void handle(site.subdomain, true)}
+              disabled={answer.isPending}
+              aria-label={`Accept the invitation to ${site.name}`}
+            >
+              Accept
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => void handle(site.subdomain, false)}
+              disabled={answer.isPending}
+              aria-label={`Decline the invitation to ${site.name}`}
+            >
+              Decline
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -9,7 +9,7 @@ export const authKeys = {
 /** The current user, or null when not logged in. */
 export async function fetchMe(): Promise<AuthUser | null> {
   try {
-    return await apiClient<AuthUser | null>("/auth/me");
+    return await apiClient<AuthUser | null>("/auth/session");
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null;
     throw error;
@@ -17,19 +17,27 @@ export async function fetchMe(): Promise<AuthUser | null> {
 }
 
 export function login(email: string, password: string): Promise<AuthUser> {
-  return apiClient<AuthUser>("/auth/login", {
+  return apiClient<AuthUser>("/auth/session", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
 export function register(input: RegisterInput): Promise<AuthUser> {
-  return apiClient<AuthUser>("/auth/register", {
+  return apiClient<AuthUser>("/auth/account", {
     method: "POST",
     body: JSON.stringify(input),
   });
 }
 
 export function logout(): Promise<void> {
-  return apiClient<void>("/auth/logout", { method: "POST" });
+  return apiClient<void>("/auth/session", { method: "DELETE" });
+}
+
+/** Throws an ApiError (400) if the current password is wrong. */
+export function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<void> {
+  return apiClient<void>("/auth/account", { method: "PUT", body: JSON.stringify(input) });
 }

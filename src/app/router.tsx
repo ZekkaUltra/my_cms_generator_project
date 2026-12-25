@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { createBrowserRouter, Outlet } from "react-router";
+import { AccountPage } from "@/features/auth/AccountPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { RequireAuth, RequireSiteAccess } from "@/features/auth/RequireAuth";
@@ -32,6 +33,14 @@ export const router = createBrowserRouter([
       { index: true, Component: LandingPage },
       { path: "login", Component: LoginPage },
       { path: "register", Component: RegisterPage },
+      {
+        path: "account",
+        element: (
+          <RequireAuth>
+            <AccountPage />
+          </RequireAuth>
+        ),
+      },
     ],
   },
 

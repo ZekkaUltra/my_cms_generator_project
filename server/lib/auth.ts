@@ -50,7 +50,8 @@ export async function getSiteRole(
   const membership = await getDb().siteMember.findUnique({
     where: { siteId_userId: { siteId, userId } },
   });
-  return membership?.role ?? null;
+  // An invitation that wasn't accepted yet gives no access.
+  return membership?.acceptedAt ? membership.role : null;
 }
 
 /**

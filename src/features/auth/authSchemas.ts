@@ -42,15 +42,33 @@ export const newSiteSchema = z.object({
 });
 export type NewSiteInput = z.input<typeof newSiteSchema>;
 
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`)
+  .max(200, "Password must be at most 200 characters");
+
 export const registerSchema = newSiteSchema.extend({
   name: z.string().trim().min(1, "Your name is required").max(100),
   email: emailSchema,
-  password: z
-    .string()
-    .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`)
-    .max(200, "Password must be at most 200 characters"),
+  password: passwordSchema,
 });
 export type RegisterInput = z.input<typeof registerSchema>;
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Enter your current password").max(200),
+  newPassword: passwordSchema,
+});
+
+export const roleSchema = z.enum(["admin", "editor", "viewer"]);
+
+/** Body of "invite someone to a site". */
+export const inviteSchema = z.object({ email: emailSchema, role: roleSchema });
+
+/** Body of "change a member's role". */
+export const memberRoleSchema = z.object({ role: roleSchema });
+
+/** Body of "rename a site". */
+export const renameSiteSchema = newSiteSchema.pick({ siteName: true });
 
 /** "Marie's Bakery!" → "maries-bakery", cut to the maximum length. */
 export function subdomainFromName(name: string): string {

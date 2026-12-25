@@ -10,10 +10,13 @@ export const MAX_SITES_PER_USER = 10;
 
 type Tx = Prisma.TransactionClient;
 
-/** Every site the user is a member of, oldest first. */
-export async function listUserSites(userId: string): Promise<SiteSummary[]> {
+/**
+ * The sites the user is a member of (`accepted: true`) or the invitations
+ * they haven't answered yet (`accepted: false`), oldest site first.
+ */
+export async function listUserSites(userId: string, accepted = true): Promise<SiteSummary[]> {
   const memberships = await getDb().siteMember.findMany({
-    where: { userId },
+    where: { userId, acceptedAt: accepted ? { not: null } : null },
     include: { site: { select: { subdomain: true, name: true } } },
     orderBy: { site: { createdAt: "asc" } },
   });
@@ -102,7 +105,7 @@ function isUniqueViolation(error: unknown): boolean {
  *
  * Note: answering "this email already has an account" tells a visitor which
  * emails are registered. That's usual for sign-up forms; the per-IP rate
- * limit on /api/auth/register keeps it from being used at scale.
+ * limit on /api/auth/account keeps it from being used at scale.
  */
 export async function registerAccount(input: {
   name: string;
@@ -144,7 +147,9 @@ export async function createSiteForUser(
   userId: string,
 ): Promise<SiteSummary> {
   const db = getDb();
-  const owned = await db.siteMember.count({ where: { userId, role: "admin" } });
+  const owned = await db.siteMember.count({
+    where: { userId, role: "admin", acceptedAt: { not: null } },
+  });
   if (owned >= MAX_SITES_PER_USER) {
     throw new HttpError(403, `You can own at most ${MAX_SITES_PER_USER} sites`);
   }
@@ -161,4 +166,19 @@ export async function createSiteForUser(
     if (isUniqueViolation(error)) throw new HttpError(409, SUBDOMAIN_TAKEN);
     throw error;
   }
+}
+
+/** Admin: changes the site's display name. Its address stays the same. */
+export async function renameSite(siteId: string, name: string): Promise<{ name: string }> {
+  const site = await getDb().site.update({ where: { id: siteId }, data: { name } });
+  return { name: site.name };
+}
+
+/** Admin: deletes a site with everything in it: pages, entries, members. */
+export async function deleteSite(siteId: string): Promise<void> {
+  await getDb().$transaction(async (tx) => {
+    // Entries first: a content type can't be deleted while entries use it.
+    await tx.entry.deleteMany({ where: { siteId } });
+    await tx.site.delete({ where: { id: siteId } });
+  });
 }

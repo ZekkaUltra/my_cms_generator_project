@@ -4,13 +4,15 @@ import type { RegisterInput } from "./authSchemas.js";
 
 export type Role = "admin" | "editor" | "viewer";
 
-/** The logged-in user, as returned by /api/auth/me. */
+/** The logged-in user, as returned by /api/auth/session. */
 export interface AuthUser {
   id: string;
   email: string;
   name: string;
   /** Sites the user is a member of, with their role on each. */
   sites: SiteSummary[];
+  /** Sites the user was invited to and hasn't answered yet. */
+  invitations: SiteSummary[];
 }
 
 export interface AuthContextValue {

@@ -121,6 +121,10 @@ export interface Limit {
 }
 
 export const REGISTER_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
+/** Invitations one person can send: inviting tells whether an email has an account. */
+export const INVITE_LIMIT: Limit = { max: 20, windowMs: 60 * MINUTE };
+/** Password changes one account can attempt: each one tests the current password. */
+export const PASSWORD_CHANGE_LIMIT: Limit = { max: 10, windowMs: 60 * MINUTE };
 
 /**
  * Counts one action for `bucket`/`key` (e.g. "register" / an IP), or throws

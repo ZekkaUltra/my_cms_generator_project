@@ -14,3 +14,13 @@ export interface PublicSite {
   /** Published pages, home first. */
   pages: { slug: string; title: string }[];
 }
+
+/** Someone who belongs to a site, or was invited to it, as its admins see them. */
+export interface Member {
+  userId: string;
+  name: string;
+  email: string;
+  role: Role;
+  /** True while the person hasn't accepted the invitation: no access yet. */
+  pending: boolean;
+}

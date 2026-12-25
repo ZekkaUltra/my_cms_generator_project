@@ -4,7 +4,7 @@ import * as authApi from "./api";
 import { AuthContext, type AuthContextValue } from "./authContext";
 
 /**
- * Knows who is logged in by asking /api/auth/me. The session itself lives in
+ * Knows who is logged in by asking /api/auth/session. The session itself lives in
  * an HttpOnly cookie managed by the server.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {

@@ -12,6 +12,9 @@ export const ALL_ROLES: Role[] = ["admin", "editor", "viewer"];
 /** Roles allowed to change content. Use for future write endpoints. */
 export const EDITOR_ROLES: Role[] = ["admin", "editor"];
 
+/** Roles allowed to change the site's structure (content types, later settings and members). */
+export const ADMIN_ROLES: Role[] = ["admin"];
+
 // Used when the email is unknown, so a failed login takes the same time
 // whether or not the account exists (doesn't reveal which emails exist).
 let dummyHash: Promise<string> | undefined;

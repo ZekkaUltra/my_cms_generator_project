@@ -43,7 +43,7 @@ export function saveDraft(site: string, slug: string, draft: DraftInput): Promis
 }
 
 export function publishPage(site: string, slug: string): Promise<AdminPage> {
-  return apiClient<AdminPage>(`${pagePath(site, slug)}/publish`, { method: "POST" });
+  return apiClient<AdminPage>(pagePath(site, slug), { method: "POST" });
 }
 
 export function createPage(

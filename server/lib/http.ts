@@ -145,3 +145,20 @@ export async function readJson<T>(
   }
   return result.data;
 }
+
+/** A query-string parameter (`?name=value`), or null if absent or empty. */
+export function queryParam(request: Request, name: string): string | null {
+  return new URL(request.url).searchParams.get(name) || null;
+}
+
+/** A query-string parameter that must be present (400 otherwise). */
+export function requiredQueryParam(request: Request, name: string): string {
+  const value = queryParam(request, name);
+  if (!value) throw new HttpError(400, `Missing "${name}" in the URL`);
+  return value;
+}
+
+/** An empty "204 No Content" answer, e.g. after a delete. */
+export function noContent(): Response {
+  return new Response(null, { status: 204 });
+}

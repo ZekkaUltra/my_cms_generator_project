@@ -27,7 +27,10 @@ export async function listUserSites(userId: string, accepted = true): Promise<Si
   }));
 }
 
-/** Public: the site's name and its published pages for the menu. */
+/**
+ * Public: the site's name and what its menu links to: its published pages,
+ * and the content types that list their published entries on a page.
+ */
 export async function getPublicSite(subdomain: string): Promise<PublicSite | null> {
   const site = await getDb().site.findUnique({
     where: { subdomain },
@@ -37,6 +40,15 @@ export async function getPublicSite(subdomain: string): Promise<PublicSite | nul
         select: { slug: true, publishedRevision: { select: { title: true } } },
         orderBy: { createdAt: "asc" },
       },
+      contentTypes: {
+        // Only types with something to show: no empty pages in the menu.
+        where: {
+          listed: true,
+          entries: { some: { status: "published", publishedRevisionId: { not: null } } },
+        },
+        select: { key: true, name: true },
+        orderBy: { name: "asc" },
+      },
     },
   });
   if (!site) return null;
@@ -44,7 +56,11 @@ export async function getPublicSite(subdomain: string): Promise<PublicSite | nul
   const pages = site.pages
     .map((p) => ({ slug: p.slug, title: p.publishedRevision?.title ?? p.slug }))
     .sort((a, b) => Number(b.slug === "home") - Number(a.slug === "home"));
-  return { subdomain: site.subdomain, name: site.name, pages };
+  // A page with the same address as a content type wins: that type then has
+  // no page of its own, so it isn't offered in the menu.
+  const pageSlugs = new Set(pages.map((p) => p.slug));
+  const collections = site.contentTypes.filter((type) => !pageSlugs.has(type.key));
+  return { subdomain: site.subdomain, name: site.name, pages, collections };
 }
 
 function starterBlocks(siteName: string): Block[] {

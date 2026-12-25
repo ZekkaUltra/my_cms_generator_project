@@ -87,6 +87,8 @@ export const newContentTypeSchema = z.object({
   key: contentTypeKeySchema,
   name: z.string().trim().min(1, "Name is required").max(100),
   fields: fieldsSchema,
+  /** Whether the public site lists this type's entries on a page of its own. */
+  listed: z.boolean().default(true),
 });
 
 /** Body of "update content type": the key can't change. */

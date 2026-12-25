@@ -686,3 +686,9 @@ a.btn {
   border-top: 1px solid var(--color-border);
   padding-top: 1rem;
 }
+.collection-page h1 {
+  margin-top: 0;
+}
+.collection-page .block-entries {
+  margin-top: 1rem;
+}

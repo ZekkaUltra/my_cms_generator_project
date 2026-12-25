@@ -86,10 +86,11 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
   const [name, setName] = useState(existing?.name ?? "");
   const [key, setKey] = useState(existing?.key ?? "");
   const [keyEdited, setKeyEdited] = useState(false);
+  const [listed, setListed] = useState(existing?.listed ?? true);
   const [rows, setRows] = useState<FieldRow[]>(() =>
     existing ? toRows(existing.fields) : [{ ...newRow(), label: "Title", key: "title", required: true }],
   );
-  const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot(name, rows));
+  const [savedSnapshot, setSavedSnapshot] = useState(() => snapshot(name, listed, rows));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -98,7 +99,9 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
   const remove = useDeleteContentType(site.subdomain, existing?.key ?? "");
   const busy = create.isPending || update.isPending || remove.isPending;
 
-  const dirty = existing ? snapshot(name, rows) !== savedSnapshot : name !== "" || rows.length > 1;
+  const dirty = existing
+    ? snapshot(name, listed, rows) !== savedSnapshot
+    : name !== "" || rows.length > 1;
   const { leaveWithoutAsking } = useUnsavedChangesWarning(dirty && !busy);
 
   function edit(change: () => void) {
@@ -142,13 +145,13 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
     const fields = toFields(rows);
     try {
       if (existing) {
-        const parsed = contentTypeUpdateSchema.safeParse({ name, fields });
+        const parsed = contentTypeUpdateSchema.safeParse({ name, fields, listed });
         if (!parsed.success) return setError(describeFieldIssue(parsed.error));
         const saved = await update.mutateAsync(parsed.data);
-        setSavedSnapshot(snapshot(saved.name, rows));
+        setSavedSnapshot(snapshot(saved.name, saved.listed, rows));
         setNotice("Saved.");
       } else {
-        const parsed = newContentTypeSchema.safeParse({ key, name, fields });
+        const parsed = newContentTypeSchema.safeParse({ key, name, fields, listed });
         if (!parsed.success) return setError(describeFieldIssue(parsed.error));
         await create.mutateAsync(parsed.data);
         leaveWithoutAsking();
@@ -250,6 +253,20 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
             </small>
           </div>
         </div>
+
+        <label className="checkbox">
+          <input
+            type="checkbox"
+            checked={listed}
+            onChange={(e) => edit(() => setListed(e.target.checked))}
+          />
+          Give this type a page on the site, linked from the menu
+        </label>
+        <p className="muted">
+          The page lists the published entries, at /sites/{site.subdomain}/{key || "…"}. It
+          appears once an entry is published. Without it, entries only show where a page has a
+          “List of entries” block.
+        </p>
 
         <h2>Fields</h2>
         <p className="muted">
@@ -375,8 +392,8 @@ function ContentTypeForm({ existing }: { existing?: ContentType }) {
 }
 
 /** What "saved" looks like, to tell whether the form has unsaved changes. */
-function snapshot(name: string, rows: FieldRow[]): string {
-  return JSON.stringify({ name, fields: toFields(rows) });
+function snapshot(name: string, listed: boolean, rows: FieldRow[]): string {
+  return JSON.stringify({ name, listed, fields: toFields(rows) });
 }
 
 /** First validation problem, e.g. "Field 2: Field label is required". */

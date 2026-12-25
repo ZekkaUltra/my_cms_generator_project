@@ -50,6 +50,11 @@ export interface ContentType {
   key: string;
   name: string;
   fields: FieldDefinition[];
+  /**
+   * True if the public site has a page listing this type's published entries,
+   * linked from its menu.
+   */
+  listed: boolean;
   /** How many entries use this type. */
   entryCount: number;
   updatedAt: string;

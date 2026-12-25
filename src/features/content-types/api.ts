@@ -16,6 +16,7 @@ export function fetchContentType(site: string, key: string): Promise<ContentType
 export interface ContentTypeInput {
   name: string;
   fields: FieldDefinition[];
+  listed: boolean;
 }
 
 export function createContentType(

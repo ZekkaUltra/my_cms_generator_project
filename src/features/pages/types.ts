@@ -16,3 +16,20 @@ export interface AdminPage extends Page {
   /** True when the draft differs from what visitors currently see. */
   hasUnpublishedChanges: boolean;
 }
+
+/** One published version of a page, as listed in its history. */
+export interface PageRevisionSummary {
+  id: string;
+  title: string;
+  /** When this version was published. */
+  createdAt: string;
+  /** Name of who published it, or null if that account no longer exists. */
+  createdBy: string | null;
+  /** True for the version visitors currently see. */
+  isLive: boolean;
+}
+
+/** A published version with its content. */
+export interface PageRevision extends PageRevisionSummary {
+  blocks: Block[];
+}

@@ -12,6 +12,7 @@ import type {
 import type { Prisma } from "./generated/prisma/client.js";
 import { getDb } from "./lib/db.js";
 import { HttpError } from "./lib/http.js";
+import { isUuid } from "./lib/ids.js";
 
 /**
  * Content types and entries. Every function takes a siteId so one site can
@@ -21,8 +22,6 @@ import { HttpError } from "./lib/http.js";
 /** Limits per site, to keep one account from filling the database. */
 export const MAX_CONTENT_TYPES = 50;
 export const MAX_ENTRIES_PER_TYPE = 1000;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function isUniqueViolation(error: unknown): boolean {
   return (error as { code?: string }).code === "P2002";
@@ -202,7 +201,7 @@ export async function listEntries(siteId: string, typeKey: string): Promise<Entr
 /** The entry with this id on this site (with its content type), or a 404. */
 async function findEntry(siteId: string, id: string) {
   // A malformed id can't match anything; don't send it to the database.
-  const row = UUID.test(id)
+  const row = isUuid(id)
     ? await getDb().entry.findFirst({ where: { id, siteId }, include: { contentType: true } })
     : null;
   if (!row) throw new HttpError(404, "Entry not found");

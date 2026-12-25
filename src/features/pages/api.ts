@@ -1,6 +1,6 @@
 import { apiClient, nullIfNotFound } from "@/shared/lib/apiClient";
 import type { Block } from "@/renderer/types";
-import type { AdminPage, Page } from "./types";
+import type { AdminPage, Page, PageRevision, PageRevisionSummary } from "./types";
 
 /**
  * Data access for pages. Components never call this directly; they use the
@@ -54,4 +54,24 @@ export function createPage(
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+/** Takes the page offline. The draft and the version history are kept. */
+export function unpublishPage(site: string, slug: string): Promise<AdminPage> {
+  return apiClient<AdminPage>(`${pagePath(site, slug)}?action=unpublish`, { method: "POST" });
+}
+
+/** Deletes the page and its version history for good. */
+export function deletePage(site: string, slug: string): Promise<void> {
+  return apiClient<void>(pagePath(site, slug), { method: "DELETE" });
+}
+
+/** The versions of a page that were published, newest first. */
+export function fetchRevisions(site: string, slug: string): Promise<PageRevisionSummary[]> {
+  return apiClient<PageRevisionSummary[]>(`${pagePath(site, slug)}?revisions=1`);
+}
+
+/** One published version with its content. */
+export function fetchRevision(site: string, slug: string, id: string): Promise<PageRevision> {
+  return apiClient<PageRevision>(`${pagePath(site, slug)}?revision=${encodeURIComponent(id)}`);
 }

@@ -1,16 +1,27 @@
 import { createContext, useContext } from "react";
+import type { SiteSummary } from "../sites/types.js";
+import type { RegisterInput } from "./authSchemas.js";
 
 export type Role = "admin" | "editor" | "viewer";
 
-export interface User {
+/** The logged-in user, as returned by /api/auth/me. */
+export interface AuthUser {
+  id: string;
+  email: string;
   name: string;
-  role: Role;
+  /** Sites the user is a member of, with their role on each. */
+  sites: SiteSummary[];
 }
 
 export interface AuthContextValue {
-  user: User | null;
-  login: (name: string) => void;
-  logout: () => void;
+  user: AuthUser | null;
+  /** True while checking whether a session cookie is still valid. */
+  isLoading: boolean;
+  /** Throws an ApiError (401) on wrong credentials. */
+  login: (email: string, password: string) => Promise<AuthUser>;
+  /** Creates the account and its first site, then logs in. Throws an ApiError (400/409/429). */
+  register: (input: RegisterInput) => Promise<AuthUser>;
+  logout: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

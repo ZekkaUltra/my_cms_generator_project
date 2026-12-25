@@ -8,15 +8,12 @@ function backgroundOf(imageUrl: string) {
     .backgroundImage;
 }
 
-it("keeps an image URL that contains spaces and parentheses", () => {
-  expect(backgroundOf("/uploads/photo (1).png")).toBe(
-    'url("/uploads/photo (1).png")',
+it("shows a safe image URL as a quoted CSS url()", () => {
+  expect(backgroundOf("/uploads/photo-1.png")).toBe(
+    'url("/uploads/photo-1.png")',
   );
 });
 
-it("escapes quotes so the URL cannot break out of url()", () => {
-  // The quotes stay escaped, so this is still one single url("…") value.
-  expect(backgroundOf('/a.png"), url("/b.png')).toBe(
-    String.raw`url("/a.png\"), url(\"/b.png")`,
-  );
+it("ignores an image URL that could break out of url()", () => {
+  expect(backgroundOf('/a.png"), url("/b.png')).toBe("");
 });

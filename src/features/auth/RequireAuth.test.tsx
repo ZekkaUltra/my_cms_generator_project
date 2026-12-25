@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
-import { AuthProvider } from "./AuthProvider";
+import { AuthTestProviders, stubAuthApi } from "./authTestUtils";
 import { LoginPage } from "./LoginPage";
 import { RequireAuth } from "./RequireAuth";
 
@@ -11,11 +11,12 @@ function CurrentUrl() {
   return <p>at {pathname + search + hash}</p>;
 }
 
-beforeEach(() => {
-  localStorage.clear();
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 it("returns to the full URL (query string and hash) after login", async () => {
+  stubAuthApi(null);
   const router = createMemoryRouter(
     [
       {
@@ -31,12 +32,13 @@ it("returns to the full URL (query string and hash) after login", async () => {
     { initialEntries: ["/admin/pages?tab=2#seo"] },
   );
   render(
-    <AuthProvider>
+    <AuthTestProviders>
       <RouterProvider router={router} />
-    </AuthProvider>,
+    </AuthTestProviders>,
   );
 
-  await userEvent.type(await screen.findByLabelText("Name"), "Ada{Enter}");
+  await userEvent.type(await screen.findByLabelText("Email"), "ada@example.com");
+  await userEvent.type(screen.getByLabelText("Password"), "secret{Enter}");
 
   expect(await screen.findByText("at /admin/pages?tab=2#seo")).toBeInTheDocument();
 });

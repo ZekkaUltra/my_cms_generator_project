@@ -1,8 +1,11 @@
 import type { ComponentType } from "react";
 import { createBrowserRouter, Outlet } from "react-router";
 import { LoginPage } from "@/features/auth/LoginPage";
-import { RequireAuth } from "@/features/auth/RequireAuth";
+import { RegisterPage } from "@/features/auth/RegisterPage";
+import { RequireAuth, RequireSiteAccess } from "@/features/auth/RequireAuth";
 import { PublicPage } from "@/features/pages/components/PublicPage";
+import { LandingPage } from "@/features/platform/LandingPage";
+import { PlatformLayout } from "@/layouts/PlatformLayout";
 import { PublicLayout } from "@/layouts/PublicLayout";
 import { NotFound } from "@/shared/ui/NotFound";
 import { RouteError } from "@/shared/ui/RouteError";
@@ -20,6 +23,18 @@ function Loading() {
 }
 
 export const router = createBrowserRouter([
+  // ── Platform: landing page, sign-up, log in ────────────────────────────
+  {
+    path: "/",
+    Component: PlatformLayout,
+    ErrorBoundary: RouteError,
+    children: [
+      { index: true, Component: LandingPage },
+      { path: "login", Component: LoginPage },
+      { path: "register", Component: RegisterPage },
+    ],
+  },
+
   // ── Admin (back office) ────────────────────────────────────────────────
   {
     path: "/admin",
@@ -31,54 +46,65 @@ export const router = createBrowserRouter([
     HydrateFallback: Loading,
     ErrorBoundary: RouteError,
     children: [
+      // The sites the user belongs to.
+      { index: true, lazy: lazyScreen(() => import("@/features/sites/SitesPage")) },
+      // One site's admin.
       {
-        lazy: lazyScreen(() => import("@/layouts/AdminLayout")),
+        path: ":site",
+        element: (
+          <RequireSiteAccess>
+            <Outlet />
+          </RequireSiteAccess>
+        ),
         children: [
           {
-            index: true,
-            lazy: lazyScreen(() => import("@/features/admin/DashboardPage")),
+            lazy: lazyScreen(() => import("@/layouts/AdminLayout")),
+            children: [
+              {
+                index: true,
+                lazy: lazyScreen(() => import("@/features/admin/DashboardPage")),
+              },
+              {
+                path: "pages",
+                lazy: lazyScreen(
+                  () => import("@/features/pages/components/PagesListPage"),
+                ),
+              },
+              {
+                path: "pages/:slug",
+                lazy: lazyScreen(
+                  () => import("@/features/pages/components/PageEditorPage"),
+                ),
+              },
+              {
+                path: "content-types",
+                lazy: lazyScreen(
+                  () => import("@/features/content-types/ContentTypesPage"),
+                ),
+              },
+              {
+                path: "entries",
+                lazy: lazyScreen(() => import("@/features/entries/EntriesPage")),
+              },
+              {
+                path: "media",
+                lazy: lazyScreen(() => import("@/features/media/MediaPage")),
+              },
+              {
+                path: "settings",
+                lazy: lazyScreen(() => import("@/features/settings/SettingsPage")),
+              },
+              { path: "*", Component: NotFound },
+            ],
           },
-          {
-            path: "pages",
-            lazy: lazyScreen(
-              () => import("@/features/pages/components/PagesListPage"),
-            ),
-          },
-          {
-            path: "pages/:slug",
-            lazy: lazyScreen(
-              () => import("@/features/pages/components/PageEditorPage"),
-            ),
-          },
-          {
-            path: "content-types",
-            lazy: lazyScreen(
-              () => import("@/features/content-types/ContentTypesPage"),
-            ),
-          },
-          {
-            path: "entries",
-            lazy: lazyScreen(() => import("@/features/entries/EntriesPage")),
-          },
-          {
-            path: "media",
-            lazy: lazyScreen(() => import("@/features/media/MediaPage")),
-          },
-          {
-            path: "settings",
-            lazy: lazyScreen(() => import("@/features/settings/SettingsPage")),
-          },
-          { path: "*", Component: NotFound },
         ],
       },
     ],
   },
 
-  { path: "/login", Component: LoginPage, ErrorBoundary: RouteError },
-
-  // ── Public site (generated from CMS content) ───────────────────────────
+  // ── Public sites (generated from CMS content) ──────────────────────────
   {
-    path: "/",
+    path: "/sites/:site",
     Component: PublicLayout,
     ErrorBoundary: RouteError,
     children: [
@@ -87,4 +113,6 @@ export const router = createBrowserRouter([
       { path: "*", Component: NotFound },
     ],
   },
+
+  { path: "*", Component: NotFound },
 ]);

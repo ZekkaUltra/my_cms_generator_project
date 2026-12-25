@@ -1,26 +1,57 @@
-import { mockPages } from "./mockData";
-import type { Page } from "./types";
+import { apiClient, nullIfNotFound } from "@/shared/lib/apiClient";
+import type { Block } from "@/renderer/types";
+import type { AdminPage, Page } from "./types";
 
 /**
  * Data access for pages. Components never call this directly; they use the
- * hooks in `hooks/usePages.ts`.
- *
- * For now this returns mock data. When the backend is ready, replace each
- * body with a call to the shared client, e.g.:
- *
- *   import { apiClient } from "@/shared/lib/apiClient";
- *   export const fetchPages = () => apiClient<Page[]>("/pages");
+ * hooks in `hooks/usePages.ts`. Endpoints live in the `api/` folder.
  */
 
-const fakeDelay = () => new Promise((resolve) => setTimeout(resolve, 200));
+const pagesPath = (site: string) => `/admin/sites/${encodeURIComponent(site)}/pages`;
+const pagePath = (site: string, slug: string) =>
+  `${pagesPath(site)}/${encodeURIComponent(slug)}`;
 
-export async function fetchPages(): Promise<Page[]> {
-  await fakeDelay();
-  return mockPages;
+/** Public: published version of a page, or `null` if there is none. */
+export function fetchPublishedPage(site: string, slug: string): Promise<Page | null> {
+  return nullIfNotFound(
+    apiClient<Page>(`/sites/${encodeURIComponent(site)}/pages/${encodeURIComponent(slug)}`),
+  );
 }
 
-/** Returns `null` when no page has this slug. */
-export async function fetchPageBySlug(slug: string): Promise<Page | null> {
-  await fakeDelay();
-  return mockPages.find((page) => page.slug === slug) ?? null;
+/** Admin: all pages, drafts included. */
+export function fetchPages(site: string): Promise<AdminPage[]> {
+  return apiClient<AdminPage[]>(pagesPath(site));
+}
+
+/** Admin: one page with its draft content, or `null` if it doesn't exist. */
+export function fetchDraftPage(site: string, slug: string): Promise<AdminPage | null> {
+  return nullIfNotFound(apiClient<AdminPage>(pagePath(site, slug)));
+}
+
+export interface DraftInput {
+  title: string;
+  blocks: Block[];
+  /** `updatedAt` of the version being edited (409 if it changed meanwhile). */
+  updatedAt: string;
+}
+
+export function saveDraft(site: string, slug: string, draft: DraftInput): Promise<AdminPage> {
+  return apiClient<AdminPage>(pagePath(site, slug), {
+    method: "PUT",
+    body: JSON.stringify(draft),
+  });
+}
+
+export function publishPage(site: string, slug: string): Promise<AdminPage> {
+  return apiClient<AdminPage>(`${pagePath(site, slug)}/publish`, { method: "POST" });
+}
+
+export function createPage(
+  site: string,
+  input: { title: string; slug: string },
+): Promise<AdminPage> {
+  return apiClient<AdminPage>(pagesPath(site), {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }

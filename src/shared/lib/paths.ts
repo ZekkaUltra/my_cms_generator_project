@@ -1,0 +1,12 @@
+/** Builds app URLs in one place, so links never drift from the router. */
+
+/** Admin of a site, e.g. adminPath("bakery", "/pages") → "/admin/bakery/pages". */
+export function adminPath(site: string, rest = ""): string {
+  return `/admin/${encodeURIComponent(site)}${rest}`;
+}
+
+/** A public page; the "home" page is the site's root. */
+export function sitePath(site: string, slug = "home"): string {
+  const root = `/sites/${encodeURIComponent(site)}`;
+  return slug === "home" ? root : `${root}/${encodeURIComponent(slug)}`;
+}

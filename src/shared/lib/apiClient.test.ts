@@ -9,7 +9,6 @@ function sentHeaders() {
 }
 
 beforeEach(() => {
-  localStorage.clear();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async () => new Response("{}"));
   vi.stubGlobal("fetch", fetchMock);
@@ -26,12 +25,8 @@ it("keeps headers passed as a Headers instance", async () => {
   expect(sentHeaders().get("Content-Type")).toBe("application/json");
 });
 
-it("adds the saved token, unless the caller sets Authorization", async () => {
-  localStorage.setItem("token", "abc");
+it("lets the caller replace the default Content-Type", async () => {
+  await apiClient("/upload", { headers: { "Content-Type": "text/plain" } });
 
-  await apiClient("/pages");
-  expect(sentHeaders().get("Authorization")).toBe("Bearer abc");
-
-  await apiClient("/pages", { headers: { Authorization: "Bearer other" } });
-  expect(sentHeaders().get("Authorization")).toBe("Bearer other");
+  expect(sentHeaders().get("Content-Type")).toBe("text/plain");
 });

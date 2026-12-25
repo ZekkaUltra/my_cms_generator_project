@@ -21,3 +21,9 @@ export const blockLabels: Record<BlockType, string> = {
   hero: "Hero banner",
   text: "Text",
 };
+
+/** Starting content when a block is added in the editor. */
+export const blockDefaults: { [K in BlockType]: BlockPropsMap[K] } = {
+  hero: { title: "New hero banner" },
+  text: { content: "Write something here." },
+};

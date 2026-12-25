@@ -1,37 +1,43 @@
 import { render, screen } from "@testing-library/react";
-import { beforeEach, expect, it } from "vitest";
-import { AuthProvider } from "./AuthProvider";
+import { afterEach, expect, it, vi } from "vitest";
 import { useAuth } from "./authContext";
+import { AuthTestProviders, stubAuthApi, testUser } from "./authTestUtils";
 
 function CurrentUser() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  if (isLoading) return <p>loading</p>;
   return <p>{user ? `user: ${user.name}` : "logged out"}</p>;
 }
 
-function renderWithSavedValue(saved: string) {
-  localStorage.setItem("cms-user", saved);
+function renderCurrentUser() {
   render(
-    <AuthProvider>
+    <AuthTestProviders>
       <CurrentUser />
-    </AuthProvider>,
+    </AuthTestProviders>,
   );
 }
 
-beforeEach(() => {
-  localStorage.clear();
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
-it("restores a valid saved user", () => {
-  renderWithSavedValue(JSON.stringify({ name: "Ada", role: "editor" }));
-  expect(screen.getByText("user: Ada")).toBeInTheDocument();
+it("restores the user when the session cookie is still valid", async () => {
+  stubAuthApi(testUser);
+  renderCurrentUser();
+  expect(await screen.findByText("user: Ada")).toBeInTheDocument();
 });
 
-it("starts logged out when the saved value is not valid JSON", () => {
-  renderWithSavedValue("{oops");
-  expect(screen.getByText("logged out")).toBeInTheDocument();
+it("starts logged out when there is no session", async () => {
+  stubAuthApi(null);
+  renderCurrentUser();
+  expect(await screen.findByText("logged out")).toBeInTheDocument();
 });
 
-it("starts logged out when the saved value is not a user", () => {
-  renderWithSavedValue(JSON.stringify({ name: "Ada", role: "owner" }));
-  expect(screen.getByText("logged out")).toBeInTheDocument();
+it("starts logged out, without crashing, when the session check fails", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn<typeof fetch>(async () => new Response("<!doctype html>", { status: 500 })),
+  );
+  renderCurrentUser();
+  expect(await screen.findByText("logged out")).toBeInTheDocument();
 });

@@ -1,49 +1,51 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { AuthContext, type Role, type User } from "./authContext";
-
-const STORAGE_KEY = "cms-user";
-
-const ROLES: readonly Role[] = ["admin", "editor", "viewer"];
-
-function isUser(value: unknown): value is User {
-  if (typeof value !== "object" || value === null) return false;
-  const { name, role } = value as Partial<User>;
-  return typeof name === "string" && ROLES.includes(role as Role);
-}
-
-/** Reads the saved user. Anything unreadable or malformed means "logged out". */
-function loadUser(): User | null {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    const parsed: unknown = saved ? JSON.parse(saved) : null;
-    return isUser(parsed) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, type ReactNode } from "react";
+import * as authApi from "./api";
+import { AuthContext, type AuthContextValue } from "./authContext";
 
 /**
- * FAKE authentication for development: anyone can log in with any name.
- * Replace `login` with a call to your backend (which should return a token)
- * before going to production.
+ * Knows who is logged in by asking /api/auth/me. The session itself lives in
+ * an HttpOnly cookie managed by the server.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(loadUser);
+  const queryClient = useQueryClient();
+  const { data: user, isPending } = useQuery({
+    queryKey: authApi.authKeys.me,
+    queryFn: authApi.fetchMe,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
-  const value = useMemo(
+  const value = useMemo<AuthContextValue>(
     () => ({
-      user,
-      login: (name: string) => {
-        const newUser: User = { name, role: "admin" };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(newUser));
-        setUser(newUser);
+      user: user ?? null,
+      isLoading: isPending,
+      login: async (email, password) => {
+        const loggedIn = await authApi.login(email, password);
+        queryClient.setQueryData(authApi.authKeys.me, loggedIn);
+        return loggedIn;
       },
-      logout: () => {
-        localStorage.removeItem(STORAGE_KEY);
-        setUser(null);
+      register: async (input) => {
+        const registered = await authApi.register(input);
+        queryClient.setQueryData(authApi.authKeys.me, registered);
+        return registered;
+      },
+      logout: async () => {
+        try {
+          await authApi.logout();
+        } finally {
+          // Mark as logged out first (RequireAuth redirects to /login), then
+          // forget other cached data (drafts...) from the previous user.
+          // Don't use queryClient.clear(): it would also remove the "me" query
+          // this component is watching, so the logout would never show.
+          queryClient.setQueryData(authApi.authKeys.me, null);
+          queryClient.removeQueries({
+            predicate: (query) => query.queryKey[0] !== "auth",
+          });
+        }
       },
     }),
-    [user],
+    [user, isPending, queryClient],
   );
 
   return <AuthContext value={value}>{children}</AuthContext>;

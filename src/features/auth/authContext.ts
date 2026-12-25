@@ -9,6 +9,11 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
+  /**
+   * False until the user opens the link emailed at sign-up. Until then they
+   * can't publish or invite. Always true where the site sends no email.
+   */
+  emailVerified: boolean;
   /** Sites the user is a member of, with their role on each. */
   sites: SiteSummary[];
   /** Sites the user was invited to and hasn't answered yet. */

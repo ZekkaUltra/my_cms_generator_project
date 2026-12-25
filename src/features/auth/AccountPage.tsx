@@ -5,6 +5,7 @@ import { ApiError } from "@/shared/lib/apiClient";
 import { Button } from "@/shared/ui/Button";
 import { changePassword } from "./api";
 import { useAuth } from "./authContext";
+import { VerifyEmailBanner } from "./VerifyEmailBanner";
 import { PASSWORD_MIN, changePasswordSchema } from "./authSchemas";
 
 /** /account: the logged-in user's own account. */
@@ -50,6 +51,7 @@ export function AccountPage() {
       <p className="muted">
         {user?.name} · {user?.email}
       </p>
+      <VerifyEmailBanner />
       <form
         onSubmit={handleSubmit}
         onChange={() => {

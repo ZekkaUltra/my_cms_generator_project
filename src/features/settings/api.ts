@@ -24,8 +24,15 @@ export function fetchMembers(site: string): Promise<Member[]> {
   return apiClient<Member[]>(membersPath(site));
 }
 
-export function inviteMember(site: string, input: { email: string; role: Role }): Promise<Member> {
-  return apiClient<Member>(membersPath(site), { method: "POST", body: JSON.stringify(input) });
+/** `emailed` tells whether the invited person was notified by email. */
+export function inviteMember(
+  site: string,
+  input: { email: string; role: Role },
+): Promise<Member & { emailed: boolean }> {
+  return apiClient<Member & { emailed: boolean }>(membersPath(site), {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export function changeMemberRole(site: string, userId: string, role: Role): Promise<void> {

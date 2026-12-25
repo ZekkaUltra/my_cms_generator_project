@@ -1,9 +1,12 @@
 import type { ComponentType } from "react";
 import { createBrowserRouter, Outlet } from "react-router";
 import { AccountPage } from "@/features/auth/AccountPage";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { RequireAuth, RequireSiteAccess } from "@/features/auth/RequireAuth";
+import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
+import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
 import { PublicPage } from "@/features/pages/components/PublicPage";
 import { LandingPage } from "@/features/platform/LandingPage";
 import { PlatformLayout } from "@/layouts/PlatformLayout";
@@ -33,6 +36,9 @@ export const router = createBrowserRouter([
       { index: true, Component: LandingPage },
       { path: "login", Component: LoginPage },
       { path: "register", Component: RegisterPage },
+      { path: "forgot-password", Component: ForgotPasswordPage },
+      { path: "reset-password", Component: ResetPasswordPage },
+      { path: "verify-email", Component: VerifyEmailPage },
       {
         path: "account",
         element: (

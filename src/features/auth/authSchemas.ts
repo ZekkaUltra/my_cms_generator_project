@@ -59,6 +59,13 @@ export const changePasswordSchema = z.object({
   newPassword: passwordSchema,
 });
 
+/** A token from an emailed link. */
+const tokenSchema = z.string().min(20).max(200);
+
+export const verifyEmailSchema = z.object({ token: tokenSchema });
+export const forgotPasswordSchema = z.object({ email: emailSchema });
+export const resetPasswordSchema = z.object({ token: tokenSchema, newPassword: passwordSchema });
+
 export const roleSchema = z.enum(["admin", "editor", "viewer"]);
 
 /** Body of "invite someone to a site". */

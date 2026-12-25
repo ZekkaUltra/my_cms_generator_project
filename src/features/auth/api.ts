@@ -41,3 +41,32 @@ export function changePassword(input: {
 }): Promise<void> {
   return apiClient<void>("/auth/account", { method: "PUT", body: JSON.stringify(input) });
 }
+
+/** Emails the logged-in user a new link to confirm their address. */
+export function sendVerificationEmail(): Promise<void> {
+  return apiClient<void>("/auth/account?action=send-verification", { method: "POST" });
+}
+
+/** Confirms an email address with the token from the emailed link. */
+export function verifyEmail(token: string): Promise<void> {
+  return apiClient<void>("/auth/account?action=verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+/** Asks for a password-reset email. Succeeds whether or not the account exists. */
+export function forgotPassword(email: string): Promise<void> {
+  return apiClient<void>("/auth/account?action=forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+/** Sets a new password with the token from the emailed link. */
+export function resetPassword(input: { token: string; newPassword: string }): Promise<void> {
+  return apiClient<void>("/auth/account?action=reset-password", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}

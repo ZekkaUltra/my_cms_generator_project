@@ -106,6 +106,7 @@ async function ensureFirstAdmin() {
       email,
       name: process.env.ADMIN_NAME ?? "Admin",
       passwordHash: await hashPassword(password),
+      emailVerifiedAt: new Date(),
       memberships: { create: { siteId: site.id, role: "admin" } },
     },
   });
@@ -120,8 +121,14 @@ async function seedDemoSite(reset: boolean) {
     where: { email: "demo@example.com" },
     // A local reset also restores the documented password, in case it was
     // changed from the account page.
-    update: reset ? { passwordHash } : {},
-    create: { email: "demo@example.com", name: "Demo Admin", passwordHash },
+    update: reset ? { passwordHash, emailVerifiedAt: new Date() } : {},
+    // Seeded accounts are chosen by the site's operator: no email check needed.
+    create: {
+      email: "demo@example.com",
+      name: "Demo Admin",
+      passwordHash,
+      emailVerifiedAt: new Date(),
+    },
   });
 
   // Start the demo site from scratch (cascades to its pages, entries...).

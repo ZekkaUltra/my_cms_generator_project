@@ -5,6 +5,7 @@ import { RequireAuth } from "@/features/auth/RequireAuth";
 import { PublicPage } from "@/features/pages/components/PublicPage";
 import { PublicLayout } from "@/layouts/PublicLayout";
 import { NotFound } from "@/shared/ui/NotFound";
+import { RouteError } from "@/shared/ui/RouteError";
 
 /**
  * Loads a screen only when its route is visited (code splitting), so people
@@ -28,6 +29,7 @@ export const router = createBrowserRouter([
       </RequireAuth>
     ),
     HydrateFallback: Loading,
+    ErrorBoundary: RouteError,
     children: [
       {
         lazy: lazyScreen(() => import("@/layouts/AdminLayout")),
@@ -72,12 +74,13 @@ export const router = createBrowserRouter([
     ],
   },
 
-  { path: "/login", Component: LoginPage },
+  { path: "/login", Component: LoginPage, ErrorBoundary: RouteError },
 
   // ── Public site (generated from CMS content) ───────────────────────────
   {
     path: "/",
     Component: PublicLayout,
+    ErrorBoundary: RouteError,
     children: [
       { index: true, Component: PublicPage },
       { path: ":slug", Component: PublicPage },

@@ -22,14 +22,17 @@ export async function apiClient<T>(
 ): Promise<T> {
   const token = localStorage.getItem("token");
 
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  });
+  // `new Headers()` accepts every form the caller may pass (plain object,
+  // array of pairs or a Headers instance). Caller values win over defaults.
+  const headers = new Headers(options.headers);
+  if (!headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
   if (!response.ok) {
     throw new ApiError(response.status, await response.text());

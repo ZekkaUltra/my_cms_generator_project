@@ -20,7 +20,8 @@ export function RequireAuth({ children, roles }: RequireAuthProps) {
   const location = useLocation();
 
   if (!user) {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    const from = location.pathname + location.search + location.hash;
+    return <Navigate to="/login" replace state={{ from }} />;
   }
 
   if (roles && !roles.includes(user.role)) {

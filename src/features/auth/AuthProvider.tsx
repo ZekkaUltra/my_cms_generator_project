@@ -1,11 +1,25 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { AuthContext, type User } from "./authContext";
+import { AuthContext, type Role, type User } from "./authContext";
 
 const STORAGE_KEY = "cms-user";
 
+const ROLES: readonly Role[] = ["admin", "editor", "viewer"];
+
+function isUser(value: unknown): value is User {
+  if (typeof value !== "object" || value === null) return false;
+  const { name, role } = value as Partial<User>;
+  return typeof name === "string" && ROLES.includes(role as Role);
+}
+
+/** Reads the saved user. Anything unreadable or malformed means "logged out". */
 function loadUser(): User | null {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  return saved ? (JSON.parse(saved) as User) : null;
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const parsed: unknown = saved ? JSON.parse(saved) : null;
+    return isUser(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
